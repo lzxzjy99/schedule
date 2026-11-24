@@ -47,7 +47,7 @@ try {
     } finally { $archive.Dispose() }
     # AndroidX LinkifyCompat references the system WebView.findAddress text helper;
     # that framework method reference is not an embedded browser or a packaged engine.
-    foreach ($sourceRoot in @('app/src/main/java', 'tju-app/src/main/java')) {
+    foreach ($sourceRoot in @('core/src/main/java', 'tju-app/src/main/java')) {
         $sourceFiles = Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Filter '*.kt'
         if ($sourceFiles | Select-String -Pattern 'import android\.webkit\.|import org\.mozilla\.geckoview\.|import com\.lzx21\.schoolbrowser\.') {
             throw 'Lightweight application source must not depend on a browser API.'

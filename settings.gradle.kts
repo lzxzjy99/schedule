@@ -18,4 +18,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "LightTimetable"
-include(":app", ":school-browser", ":tju-app")
+include(":core", ":app", ":school-browser", ":tju-app")

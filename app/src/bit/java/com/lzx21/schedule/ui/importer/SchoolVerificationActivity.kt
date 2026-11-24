@@ -18,7 +18,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
-import com.lzx21.schedule.R
+import com.lzx21.schedule.core.R
 import com.lzx21.schedule.ScheduleApplication
 import com.lzx21.schedule.domain.login.*
 import com.lzx21.schedule.platform.refresh.SyncProgress

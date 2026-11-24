@@ -7,7 +7,7 @@ import android.graphics.Color
 import android.graphics.Path
 import android.graphics.RectF
 import androidx.test.core.app.ApplicationProvider
-import com.lzx21.schedule.R
+import com.lzx21.schedule.core.R
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith

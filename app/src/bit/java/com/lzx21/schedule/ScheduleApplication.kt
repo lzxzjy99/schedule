@@ -18,12 +18,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.*
 
-class ScheduleApplication : Application() {
+class ScheduleApplication : Application(), CoreAppHost {
     val container: AppContainer by lazy { AppContainer(this) }
+    override val coreContainer: CoreContainer get() = container
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var scheduling: Job? = null
     override fun onCreate() {
         super.onCreate()
+        com.lzx21.schedule.domain.time.SchoolEnvironment.configure(com.lzx21.schedule.domain.time.BitAcademicCalendar)
         // Gecko child processes must not open Room or reschedule application reminders.
         val process = if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName() else
             getSystemService(android.app.ActivityManager::class.java).runningAppProcesses
@@ -46,24 +48,27 @@ class ScheduleApplication : Application() {
     }
 }
 
-class AppContainer(context: Context) {
+class AppContainer(context: Context) : CoreContainer {
+    override val calendar = com.lzx21.schedule.domain.time.BitAcademicCalendar
+    override val mainActivityClass: Class<out android.app.Activity> = MainActivity::class.java
+    override val settingsActivityClass: Class<out android.app.Activity> = com.lzx21.schedule.ui.settings.SettingsActivity::class.java
     private val database = Room.databaseBuilder(context.applicationContext, TimetableDatabase::class.java, "timetable.db")
         .addMigrations(TimetableDatabase.MIGRATION_1_2, TimetableDatabase.MIGRATION_2_3, TimetableDatabase.MIGRATION_3_4, TimetableDatabase.MIGRATION_4_5, TimetableDatabase.MIGRATION_5_6,
             TimetableDatabase.MIGRATION_6_7, TimetableDatabase.MIGRATION_7_8).build()
-    val settings = RoomSettingsRepository(database)
-    val timetables: TimetableRepository = RoomTimetableRepository(database, settings)
-    val events: EventRepository = RoomEventRepository(database)
-    val deadlines = com.lzx21.schedule.data.RoomDeadlineRepository(database)
-    val messages = com.lzx21.schedule.data.RoomMessageRepository(database, events)
-    val aiSettings = com.lzx21.schedule.platform.ai.AiSettings(context.applicationContext)
-    val analyzeMessages = com.lzx21.schedule.domain.messageimport.AnalyzeMessages(messages,
+    override val settings = RoomSettingsRepository(database)
+    override val timetables: TimetableRepository = RoomTimetableRepository(database, settings)
+    override val events: EventRepository = RoomEventRepository(database)
+    override val deadlines = com.lzx21.schedule.data.RoomDeadlineRepository(database)
+    override val messages = com.lzx21.schedule.data.RoomMessageRepository(database, events)
+    override val aiSettings = com.lzx21.schedule.platform.ai.AiSettings(context.applicationContext)
+    override val analyzeMessages = com.lzx21.schedule.domain.messageimport.AnalyzeMessages(messages,
         com.lzx21.schedule.platform.ai.DeepSeekMessageExtractor(aiSettings::key))
-    internal val chatNotifications = com.lzx21.schedule.messages.ChatNotificationAutomation(context.applicationContext,
+    override val chatNotifications = com.lzx21.schedule.messages.ChatNotificationAutomation(context.applicationContext,
         messages, analyzeMessages, aiSettings)
     val scheduler = RefreshScheduler(context.applicationContext)
     val credentials = com.lzx21.schedule.platform.login.AndroidCredentialStore(context.applicationContext)
     val refresher = TimetableRefresher(settings, timetables, SchoolSnapshotFetcher(context.applicationContext, credentials)::fetch)
-    val reminderDevice = AndroidReminders(context.applicationContext)
-    val reminderStore = RoomReminderStore(database)
-    val reminders = ReminderCoordinator(reminderStore, reminderDevice)
+    override val reminderDevice = AndroidReminders(context.applicationContext)
+    override val reminderStore = RoomReminderStore(database)
+    override val reminders = ReminderCoordinator(reminderStore, reminderDevice)
 }

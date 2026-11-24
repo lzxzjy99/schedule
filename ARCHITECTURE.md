@@ -16,9 +16,9 @@
 
 ## 技术与依赖方向
 
-业务保留在app，新增仅含Java引擎适配的school-browser模块；应用使用，Kotlin / Compose / Material 3、ViewModel / StateFlow、Room 2.8.3、KSP 2.3.6。Gradle 9.3.1、AGP 9.1.0、内置 Kotlin 和 Compose 编译器 2.2.10，minSdk 26，目标API36、编译API37.2，JBR 25 构建，字节码目标 17。
+共享领域、Room 数据、提醒、AI、消息收件箱与 Compose UI 位于 `core` Android 库；`app` 与 `tju-app` 各自依赖 `core`，分别提供学校校历、应用容器和入口。仅 BIT 的 `app` 依赖 Java 引擎适配模块 `school-browser`；应用使用，Kotlin / Compose / Material 3、ViewModel / StateFlow、Room 2.8.3、KSP 2.3.6。Gradle 9.3.1、AGP 9.1.0、内置 Kotlin 和 Compose 编译器 2.2.10，minSdk 26，目标API36、编译API37.2，JBR 25 构建，字节码目标 17。
 
-UI 和平台适配使用领域规则，data 实现领域仓库接口；领域逻辑不依赖 Android、网页、文件或数据库。ScheduleApplication 的 AppContainer 手动组装唯一 Room 数据库和仓库，ViewModel 使用构造参数注入，测试替换仓库和 Clock。
+UI 和平台适配使用领域规则，data 实现领域仓库接口；领域逻辑不依赖 Android、网页、文件或数据库。两个应用的 ScheduleApplication 通过 SchoolEnvironment 显式配置各自校历（单元测试由 ServiceLoader 提供配置），AppContainer 实现 CoreContainer，手动组装唯一 Room 数据库和仓库；共享组件通过 CoreAppHost 访问容器和导航目标，ViewModel 使用构造参数注入，测试替换仓库和 Clock。
 
 | 包 | 当前职责 |
 | --- | --- |

@@ -25,7 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.lzx21.schedule.R
+import com.lzx21.schedule.core.R
 import com.lzx21.schedule.domain.importer.CourseParseIssue
 import com.lzx21.schedule.domain.importer.WeekPatternParser
 import com.lzx21.schedule.ui.home.CourseDisplay

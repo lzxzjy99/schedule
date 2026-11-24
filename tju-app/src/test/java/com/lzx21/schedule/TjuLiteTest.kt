@@ -20,7 +20,7 @@ import com.lzx21.schedule.domain.model.*
 import com.lzx21.schedule.domain.repository.*
 import com.lzx21.schedule.domain.reminder.EventReminder
 import com.lzx21.schedule.domain.reminder.ReminderRules
-import com.lzx21.schedule.domain.time.BitAcademicCalendar
+import com.lzx21.schedule.domain.time.TjuAcademicCalendar
 import com.lzx21.schedule.ui.home.*
 import com.lzx21.schedule.ui.theme.ScheduleTheme
 import java.time.*
@@ -45,13 +45,13 @@ class TjuLiteTest {
     @Before fun setup() { activity=Robolectric.buildActivity(ComponentActivity::class.java).setup().visible() }
     @After fun cleanup() { compose.runOnUiThread { activity.pause().stop().destroy() } }
     @Test fun `school identity and twelve class periods are independent from BIT`() {
-        assertEquals("tju-undergraduate",BitAcademicCalendar.SOURCE_ID)
+        assertEquals("tju-undergraduate",TjuAcademicCalendar.SOURCE_ID)
         assertEquals("tju-2026-fall",AppSettings().semester.id)
-        assertEquals(12,BitAcademicCalendar.periods.size)
-        assertEquals(LocalTime.of(8,30),BitAcademicCalendar.periods.first().start)
-        assertEquals(LocalTime.of(21,45),BitAcademicCalendar.periods.last().end)
-        assertEquals(12,BitAcademicCalendar.weekOf(LocalDate.of(2026,11,17)))
-        assertEquals(16,BitAcademicCalendar.slots.size)
+        assertEquals(12,TjuAcademicCalendar.periods.size)
+        assertEquals(LocalTime.of(8,30),TjuAcademicCalendar.periods.first().start)
+        assertEquals(LocalTime.of(21,45),TjuAcademicCalendar.periods.last().end)
+        assertEquals(12,TjuAcademicCalendar.weekOf(LocalDate.of(2026,11,17)))
+        assertEquals(16,TjuAcademicCalendar.slots.size)
     }
     @Test fun `light home keeps AI events and full week while omitting school sync`() {
         var recognized=false;var settings=false
@@ -127,7 +127,7 @@ class TjuLiteTest {
             compose.runOnUiThread {
                 val home = ViewModelProvider(context, viewModelFactory {
                     initializer { TimetableViewModel(timetable, events, settings, Clock.fixed(
-                        Instant.parse("2026-11-18T00:00:00Z"), BitAcademicCalendar.zone)) }
+                        Instant.parse("2026-11-18T00:00:00Z"), TjuAcademicCalendar.zone)) }
                 })[TimetableViewModel::class.java]
                 home.showDate(requireNotNull(date))
                 context.setContent { ScheduleTheme {

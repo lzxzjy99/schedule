@@ -1,7 +1,6 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.devtools.ksp")
 }
 
 // Opt-in laboratory build only. Production remains arm64 and uses the formal signing script.
@@ -35,13 +34,7 @@ android {
     }
 
     sourceSets.getByName("main").kotlin.directories.add("src/bit/java")
-    // Reuse the existing, school-independent inbox and agenda feature sources.
-    // Only these directories are shared; the TJU importer/application are excluded.
-    sourceSets.getByName("main").kotlin.directories.addAll(listOf(
-        "../tju-app/src/main/java/com/lzx21/schedule/messages",
-        "../tju-app/src/main/java/com/lzx21/schedule/ui/agenda",
-    ))
-    sourceSets.getByName("test").kotlin.directories.add("../tju-app/src/test/java/com/lzx21/schedule/messages")
+    sourceSets.getByName("main").resources.directories.add("src/bit/resources")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -65,7 +58,6 @@ android {
     }
 }
 
-ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 androidComponents {
     beforeVariants(selector().withBuildType("release")) { variant ->
@@ -75,6 +67,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel:2.9.4")
@@ -82,7 +75,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.room:room-runtime:2.8.3")
     implementation("androidx.room:room-ktx:2.8.3")
-    ksp("androidx.room:room-compiler:2.8.3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")

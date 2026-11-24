@@ -48,7 +48,7 @@ results['aiSettings']=contains(config,'未注明时长时的预设（分钟）')
 run('shell','input','keyevent','4');wait_text('消息识别')
 run('shell','input','keyevent','4');main=wait_text('识别')
 tap(main,'设置');settings=wait_text('保存')
-resources=[n for f in (root/'app/src/main/res/values').glob('*.xml') for n in ET.parse(f).getroot()]
+resources=[n for f in (root/'core/src/main/res/values').glob('*.xml') for n in ET.parse(f).getroot()]
 refresh=next(n.text for n in resources if n.get('name')=='settings_refresh')
 results['settingsNoSchoolSync']=not contains(settings,refresh)
 results['settingsOpenedInTju']=package in run('shell','dumpsys','activity','activities').split('mResumedActivity:')[-1]

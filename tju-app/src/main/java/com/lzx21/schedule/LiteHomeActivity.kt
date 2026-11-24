@@ -1,5 +1,7 @@
 package com.lzx21.schedule
 
+import com.lzx21.schedule.core.R
+
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.ComponentActivity
@@ -145,9 +147,10 @@ internal fun courseNotice(state: TimetableUiState, checkpoint: TjuImportCheckpoi
         TjuImportCheckpoint.CANCELLED -> "本次导入已退出，未保存新课表。"
         else -> null
     }
+    val saved = state.saved
     val schedule = when {
-        state.saved == null -> "本学期尚无已保存的课表。点「同步」导入。"
-        state.occurrences.isEmpty() -> "本周无排课。本学期已保存 " + state.saved.courses.size + " 门课程，可左右切换周次。"
+        saved == null -> "本学期尚无已保存的课表。点「同步」导入。"
+        state.occurrences.isEmpty() -> "本周无排课。本学期已保存 " + saved.courses.size + " 门课程，可左右切换周次。"
         else -> null
     }
     return listOfNotNull(status, schedule).joinToString(" ").ifEmpty { null }

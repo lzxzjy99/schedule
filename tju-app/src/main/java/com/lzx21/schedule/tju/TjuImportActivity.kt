@@ -30,7 +30,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.lzx21.schedule.ScheduleApplication
 import com.lzx21.schedule.domain.importer.WeekPatternParser
-import com.lzx21.schedule.domain.time.BitAcademicCalendar
+import com.lzx21.schedule.domain.time.TjuAcademicCalendar
 import java.time.LocalDate
 import com.lzx21.schedule.ui.home.CourseDisplay
 import com.lzx21.schedule.ui.theme.ScheduleTheme
@@ -100,11 +100,11 @@ internal fun TjuImportScreen(state: TjuImportState, model: TjuImportViewModel,
 
 @Composable
 private fun Saved(preview: TjuPreview, onShowDate: (LocalDate) -> Unit, modifier: Modifier) {
-    val week = preview.weekToShow(LocalDate.now(BitAcademicCalendar.zone))
+    val week = preview.weekToShow(LocalDate.now(TjuAcademicCalendar.zone))
     Column(modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("课表已保存", style = MaterialTheme.typography.headlineSmall)
         Text("已保存 " + preview.plan.courses.size + " 门课程，" + preview.plan.meetings.size + " 条排课。")
-        Button(onClick = { onShowDate(BitAcademicCalendar.monday(week, preview.plan.semester)) },
+        Button(onClick = { onShowDate(TjuAcademicCalendar.monday(week, preview.plan.semester)) },
             modifier = Modifier.fillMaxWidth()) { Text("查看第 " + week + " 周课表") }
     }
 }

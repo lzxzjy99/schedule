@@ -2,7 +2,7 @@ package com.lzx21.schedule.ui.common
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.lzx21.schedule.R
+import com.lzx21.schedule.core.R
 import com.lzx21.schedule.platform.refresh.SyncStage
 
 @Composable

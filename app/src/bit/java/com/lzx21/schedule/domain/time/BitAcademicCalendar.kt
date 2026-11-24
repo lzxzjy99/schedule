@@ -9,4 +9,4 @@ object BitAcademicCalendar : AcademicCalendar("bit", "bit-undergraduate", LocalD
         "14:10" to "14:55", "15:15" to "16:00", "16:05" to "16:50",
         "16:55" to "17:40", "18:30" to "19:15", "19:20" to "20:05", "20:10" to "20:55"),
     listOf("07:00" to "07:30", "07:30" to "08:00"),
-    listOf("21:15" to "22:00", "22:15" to "23:00"))
+    listOf("21:15" to "22:00", "22:15" to "23:00"), campusLocationPrefix = "良乡校区")

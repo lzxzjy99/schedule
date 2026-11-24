@@ -1,5 +1,7 @@
 package com.lzx21.schedule
 
+import com.lzx21.schedule.core.R
+
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.ComponentActivity

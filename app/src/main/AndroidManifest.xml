@@ -20,17 +20,6 @@
         android:theme="@style/Theme.LightTimetable"
         android:usesCleartextTraffic="false">
         <service android:name=".platform.refresh.TimetableRefreshJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
-        <service android:name=".platform.reminder.ReminderRingingService" android:foregroundServiceType="mediaPlayback" android:exported="false" />
-        <activity android:name=".platform.reminder.ReminderRingingActivity" android:exported="false" />
-        <receiver android:name=".platform.reminder.CourseReminderReceiver" android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
-            </intent-filter>
-        </receiver>
         <receiver android:name=".platform.refresh.RefreshRestoreReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -38,28 +27,9 @@
             </intent-filter>
         </receiver>
         <activity android:name=".ui.importer.SchoolVerificationActivity" android:exported="false" />
-        <service android:name="com.lzx21.schedule.messages.ChatNotificationListener" android:exported="true"
-            android:label="@string/chat_listener_label" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
-        </service>
-        <service android:name="com.lzx21.schedule.messages.ChatRecognitionJob" android:exported="true"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-        <activity android:name="com.lzx21.schedule.messages.TjuMessageInboxActivity" android:exported="true"
-            android:label="@string/share_schedule_label">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
-        <activity android:name=".ui.messageimport.MessageImportActivity" android:exported="false" />
-        <activity android:name=".ui.settings.SettingsActivity" android:exported="false" />
-        <activity
-            android:name=".ui.importer.BitImportActivity"
-            android:exported="false" />
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
+        <activity android:name=".ui.importer.BitImportActivity" android:exported="false" />
+        <activity android:name="com.lzx21.schedule.ui.settings.SettingsActivity" android:exported="false" />
+        <activity android:name="com.lzx21.schedule.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

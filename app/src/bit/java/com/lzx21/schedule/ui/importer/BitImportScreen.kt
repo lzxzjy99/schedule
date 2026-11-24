@@ -34,7 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.lzx21.schedule.R
+import com.lzx21.schedule.core.R
 import com.lzx21.schedule.platform.importer.BitWebSession
 import com.lzx21.schedule.platform.importer.CaptureIssue
 import com.lzx21.schedule.platform.importer.AutoImportStatus

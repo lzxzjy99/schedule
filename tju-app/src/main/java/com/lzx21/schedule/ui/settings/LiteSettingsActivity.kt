@@ -19,7 +19,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.lifecycleScope
 import com.lzx21.schedule.ScheduleApplication
-import com.lzx21.schedule.R
+import com.lzx21.schedule.core.R
 import com.lzx21.schedule.ui.theme.ScheduleTheme
 import kotlinx.coroutines.launch
 

@@ -8,7 +8,7 @@ import com.lzx21.schedule.domain.importer.importId
 import com.lzx21.schedule.domain.model.AppSettings
 import com.lzx21.schedule.domain.model.Course
 import com.lzx21.schedule.domain.model.MeetingRule
-import com.lzx21.schedule.domain.time.BitAcademicCalendar
+import com.lzx21.schedule.domain.time.TjuAcademicCalendar
 
 /**
  * Reads the EAMS data declarations as text without running their JavaScript.
@@ -68,7 +68,7 @@ internal object TjuCourseParser {
             val declarations = activity.findAll(code).take(1_001).toList()
             if (declarations.size > 1_000) formatFailure(TjuFormatPart.LIMIT)
             if (declarations.isEmpty() || constructor.findAll(code).count() != declarations.size) formatFailure(TjuFormatPart.TABLE)
-            if (declaredUnitCount.findAll(code).any { it.groupValues[1].toIntOrNull() != BitAcademicCalendar.periods.size })
+            if (declaredUnitCount.findAll(code).any { it.groupValues[1].toIntOrNull() != TjuAcademicCalendar.periods.size })
                 formatFailure(TjuFormatPart.SLOTS)
             val end = fillTable.find(code, declarations.last().range.last + 1)?.range?.first ?: formatFailure(TjuFormatPart.TABLE)
             declarations.forEachIndexed { position, declaration ->
@@ -93,7 +93,7 @@ internal object TjuCourseParser {
                         teacherName.findAll(teachers).joinToString("、") { literal(it.groupValues[1]) }
                     }
                 val mask = literal(fields.groupValues[5])
-                if (mask.length !in 2..BitAcademicCalendar.MAX_SUPPORTED_WEEK + 1 ||
+                if (mask.length !in 2..TjuAcademicCalendar.MAX_SUPPORTED_WEEK + 1 ||
                     mask.first() != '0' || mask.any { it != '0' && it != '1' }) formatFailure(TjuFormatPart.WEEKS)
                 val weeks = mask.indices.filter { mask[it] == '1' }.toSet()
                 if (weeks.isEmpty()) formatFailure(TjuFormatPart.WEEKS)
@@ -103,7 +103,7 @@ internal object TjuCourseParser {
                 val groups = indexes.map {
                     val day = it.groupValues[1].toIntOrNull() ?: formatFailure(TjuFormatPart.SLOTS)
                     val period = it.groupValues[2].toIntOrNull() ?: formatFailure(TjuFormatPart.SLOTS)
-                    if (day !in 0..6 || period !in BitAcademicCalendar.periods.indices) formatFailure(TjuFormatPart.SLOTS)
+                    if (day !in 0..6 || period !in TjuAcademicCalendar.periods.indices) formatFailure(TjuFormatPart.SLOTS)
                     (day + 1) to (period + 1)
                 }.groupBy({ it.first }, { it.second })
                 for ((day, periods) in groups) {

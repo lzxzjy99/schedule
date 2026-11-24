@@ -3,7 +3,7 @@ package com.lzx21.schedule.ui.common
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
-import com.lzx21.schedule.R
+import com.lzx21.schedule.core.R
 import com.lzx21.schedule.domain.model.RefreshOutcome
 
 /** Only a completed foreground sync produces feedback; skipped runs and old stored status do not. */

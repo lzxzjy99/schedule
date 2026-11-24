@@ -9,7 +9,7 @@ import com.lzx21.schedule.domain.repository.ImportSaveResult
 import com.lzx21.schedule.domain.repository.SettingsRepository
 import com.lzx21.schedule.domain.repository.TimetableRead
 import com.lzx21.schedule.domain.repository.TimetableRepository
-import com.lzx21.schedule.domain.time.BitAcademicCalendar
+import com.lzx21.schedule.domain.time.TjuAcademicCalendar
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -22,7 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class TjuPreview(val plan: CourseImportPlan, val previous: SavedTimetable?) {
     fun weekToShow(today: LocalDate): Int {
-        val currentWeek = BitAcademicCalendar.weekOf(today, plan.semester)
+        val currentWeek = TjuAcademicCalendar.weekOf(today, plan.semester)
         return plan.meetings.asSequence().flatMap { it.weeks.asSequence() }
             .minWith(compareBy<Int>({ abs(it - currentWeek) }, { it }))
     }
