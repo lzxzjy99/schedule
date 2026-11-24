@@ -48,8 +48,8 @@ fun EventStartDialog(initial: LocalDateTime, dates: ClosedRange<LocalDate>, enab
                         val selected = LocalDate.of(year, month + 1, day)
                         if (selected in first..last) draft = selected.atTime(draft.toLocalTime())
                     }, draft.year, draft.monthValue - 1, draft.dayOfMonth).apply {
-                        datePicker.maxDate = last.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        datePicker.minDate = first.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        datePicker.maxDate = last.atStartOfDay(com.lzx21.schedule.domain.time.SchoolEnvironment.calendar.zone).toInstant().toEpochMilli()
+                        datePicker.minDate = first.atStartOfDay(com.lzx21.schedule.domain.time.SchoolEnvironment.calendar.zone).toInstant().toEpochMilli()
                         datePicker.updateDate(draft.year, draft.monthValue - 1, draft.dayOfMonth)
                     }.show()
                 }, enabled = enabled, modifier = Modifier.fillMaxWidth().testTag("event-start-date")) {

@@ -44,3 +44,13 @@ fun boardItems(monday: LocalDate, courses: List<CourseOccurrence>, events: List<
         }
         TimetableLayout.place(lessons + personal)
     }
+
+/** Events overlapping the shown week that fall completely inside collapsed axis intervals. */
+fun hiddenBoardEvents(monday: LocalDate, events: List<PersonalEvent>, axis: CompactTimetableAxis): List<PersonalEvent> {
+    val weekStart = monday.atStartOfDay()
+    val weekEnd = monday.plusDays(7).atStartOfDay()
+    val visibleKeys = boardItems(monday, emptyList(), events, axis)
+        .mapNotNull { it.item.value.event?.occurrenceId }
+        .toSet()
+    return events.filter { it.start < weekEnd && it.end > weekStart && it.occurrenceId !in visibleKeys }
+}

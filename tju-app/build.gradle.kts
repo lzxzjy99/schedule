@@ -25,10 +25,9 @@ android {
             if (emulatorBuild.get()) signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             isJniDebuggable = false
-            // Keep the device-tested code paths for the first release.
-            // Official package signing is applied by tools/build-tju-lite.ps1.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 

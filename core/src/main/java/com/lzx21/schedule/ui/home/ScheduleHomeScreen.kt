@@ -41,14 +41,20 @@ fun ScheduleHomeScreen(state: TimetableUiState, onPreviousWeek: () -> Unit, onNe
     reminderWarning: String? = null, requestedCourse: CourseOccurrence? = null, onCourseRequestConsumed: () -> Unit = {},
     syncPercent: Int? = null, syncMessage: String? = null, syncFailure: String? = null, onCancelSync: () -> Unit = {}, onManualSync: () -> Unit = {}, onRecognize: () -> Unit = {}, schoolActions: Boolean = true, schoolNotice: String? = null,
     onAgenda: (() -> Unit)? = null, messageInboxCount: Int? = null) {
-    var selected by remember { mutableStateOf<CourseOccurrence?>(null) }
+    var selectedCourse by remember { mutableStateOf<CourseOccurrence?>(null) }
     LaunchedEffect(requestedCourse) {
-        if (requestedCourse != null) { selected = requestedCourse; onCourseRequestConsumed() }
+        if (requestedCourse != null) { selectedCourse = requestedCourse; onCourseRequestConsumed() }
     }
     var showNotes by remember { mutableStateOf(false) }
     var showEvents by remember { mutableStateOf(false) }
     val semester = state.settings.semester
     val monday = SchoolEnvironment.calendar.monday(state.week, semester)
+    val hiddenEvents = remember(monday, state.events) { hiddenBoardEvents(monday, state.events, CompactTimetableAxis()) }
+    val selected = selectedCourse?.let { current ->
+        val inShownWeek = current.start.toLocalDate() in monday..monday.plusDays(6)
+        state.occurrences.firstOrNull { it.rule.id == current.rule.id && it.start == current.start }
+            ?: if (inShownWeek && state.saved != null) null else current
+    }
     Scaffold(topBar = {
         Column(modifier = Modifier.statusBarsPadding()) {
             HomeToolbar(state, monday, now?.toLocalDate(), onEvents = onAgenda ?: { showEvents = true },
@@ -76,6 +82,11 @@ fun ScheduleHomeScreen(state: TimetableUiState, onPreviousWeek: () -> Unit, onNe
                         TextButton(onClick = { showNotes = true }) { Text(stringResource(R.string.timetable_review_notes, saved.unresolvedCount, unarranged)) }
                     }
                 }
+                if (hiddenEvents.isNotEmpty()) {
+                    TextButton(onClick = { if (hiddenEvents.size == 1) onEditEvent(hiddenEvents.single()) else showEvents = true }) {
+                        Text(stringResource(R.string.home_hidden_events, hiddenEvents.size), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
             }
         }
@@ -86,12 +97,12 @@ fun ScheduleHomeScreen(state: TimetableUiState, onPreviousWeek: () -> Unit, onNe
             when {
                 state.loading || state.eventsLoading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 state.unavailable || state.eventsUnavailable -> EmptyTimetable(stringResource(R.string.timetable_load_failed), stringResource(R.string.timetable_retry), onRetry)
-                else -> TimetableBoard(monday, state.occurrences, onCourseClick = { selected = it }, events = state.events,
+                else -> TimetableBoard(monday, state.occurrences, onCourseClick = { selectedCourse = it }, events = state.events,
                     onEventClick = onEditEvent, onEmptyClick = onCreateEvent, now = now)
             }
         }
     }
-    selected?.let { CourseDetailDialog(it, onDismiss = { selected = null }) }
+    selected?.let { CourseDetailDialog(it, onDismiss = { selectedCourse = null }) }
     if (showNotes && state.saved != null) SavedReviewNotes(state.saved, onDismiss = { showNotes = false })
     if (showEvents) EventListDialog(state.events, onSelect = { showEvents = false; onEditEvent(it) }, onDismiss = { showEvents = false })
 }

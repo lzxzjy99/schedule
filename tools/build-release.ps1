@@ -40,7 +40,7 @@ function Verify-PackagedContent([string]$Apk) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($Apk)
     try {
-        if (@($archive.Entries | Where-Object { $_.FullName -match '(^|/)(\.signing|signing\.json)|\.(keystore|jks|p12)$' }).Count) {
+        if (@($archive.Entries | Where-Object { $_.FullName -match '(^|/)(\.signing|signing\.json)|qingke-signing-backup\.zip|\.(keystore|jks|p12|lineage)$' }).Count) {
             throw 'Private signing files must not be packaged.'
         }
         foreach ($asset in @('bit-timetable-reader.js', 'bit-semester-labels.js', 'bit-portal-navigation.js', 'bit-login-form.js')) {

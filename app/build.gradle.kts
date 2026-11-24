@@ -26,10 +26,9 @@ android {
             if (emulatorBuild.get()) signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             isJniDebuggable = false
-            // Keep the device-tested code paths for the first release.
-            // APK signing and the upgrade lineage are applied by tools/build-release.ps1.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 

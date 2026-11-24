@@ -58,6 +58,52 @@ class HomePresentationTest {
         assertTrue(manual)
     }
 
+    @Test fun `hidden interval events are surfaced and selected course tracks timetable updates`() {
+        val monday = LocalDate.of(2026, 11, 9)
+        val course = Course("demo-0", "DEMO0", "高等代数", "01")
+        val rule = MeetingRule("rule-0", course.id, "张老师", 1, 3, 4, setOf(8), "教室A")
+        val updatedRule = rule.copy(teacher = "李老师", location = "教室B")
+        val occurrence = CourseOccurrence(course, rule, monday.atTime(9, 55), monday.atTime(11, 35))
+        val updatedOccurrence = occurrence.copy(rule = updatedRule)
+        val hidden = PersonalEvent("hidden", "凌晨同步", "", monday.atTime(3, 0), 30, 1)
+        val state = mutableStateOf(
+            TimetableUiState(
+                loading = false,
+                eventsLoading = false,
+                week = 8,
+                saved = SavedTimetable(AppSettings().semester, listOf(course), listOf(rule), 1),
+                occurrences = listOf(occurrence),
+                events = listOf(hidden),
+            ),
+        )
+        compose.runOnUiThread {
+            activity.get().setContent {
+                ScheduleTheme {
+                    ScheduleHomeScreen(
+                        state = state.value,
+                        onPreviousWeek = {},
+                        onNextWeek = {},
+                        onCurrentWeek = {},
+                        onRetry = {},
+                        onImportClick = {},
+                        onCreateEvent = { _, _ -> },
+                        onEditEvent = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("本周另有 1 个时段外日程，点击查看").assertIsDisplayed()
+        compose.onNodeWithText("高等代数").performClick()
+        compose.onNodeWithText("张老师", substring = true).assertIsDisplayed()
+        compose.runOnUiThread {
+            state.value = state.value.copy(
+                saved = SavedTimetable(AppSettings().semester, listOf(course), listOf(updatedRule), 2),
+                occurrences = listOf(updatedOccurrence),
+            )
+        }
+        compose.onNodeWithText("李老师", substring = true).assertIsDisplayed()
+    }
+
     @Test
     @Config(qualifiers = "w320dp-h640dp-mdpi")
     fun `small screen with larger fonts retains navigation and full timetable`() = present(false, 1.3f, "small")

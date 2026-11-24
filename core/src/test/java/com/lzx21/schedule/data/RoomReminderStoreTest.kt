@@ -64,4 +64,19 @@ class RoomReminderStoreTest {
         assertEquals(ReceiptState.NOTIFIED, restored.snapshot().receipts.single().state)
         assertTrue(ReminderRules.ringing(restored.snapshot()).isEmpty())
     }
+
+    @Test fun `routine dismiss and record prune receipts older than ninety days`() = runBlocking {
+        val old = Instant.parse("2026-01-01T10:00:00Z")
+        val fresh = Instant.parse("2026-10-31T10:00:00Z")
+        val clock = com.lzx21.schedule.MutableClock(old)
+        val store = RoomReminderStore(db, clock)
+        val oldItem = TestReminder(old)
+        store.notifyOnly(listOf(oldItem))
+        store.dismiss(listOf(oldItem.key))
+        clock.current = clock.current.plus(java.time.Duration.ofDays(91))
+        store.notifyOnly(listOf(TestReminder(fresh)))
+        val remaining = store.snapshot().receipts
+        assertEquals(1, remaining.size)
+        assertEquals(fresh, remaining.single().trigger)
+    }
 }

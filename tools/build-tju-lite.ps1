@@ -1,4 +1,4 @@
-#requires -Version 7.2
+﻿#requires -Version 7.2
 param([switch]$Offline, [switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -31,7 +31,7 @@ try {
     $archive = [IO.Compression.ZipFile]::OpenRead($unsigned)
     try {
         foreach ($entry in $archive.Entries) {
-            if ($entry.FullName -match '(^|/)(qingke-browser|omni\.ja|\.signing|signing\.json)|bit-.*\.js$|\.(keystore|jks|p12)$|libxul|geckoview') {
+            if ($entry.FullName -match '(^|/)(qingke-browser|omni\.ja|\.signing|signing\.json)|qingke-signing-backup\.zip|bit-.*\.js$|\.(keystore|jks|p12|lineage)$|libxul|geckoview') {
                 throw 'Browser or private material must not be packaged in the lightweight app.'
             }
             if ($entry.FullName -match '^classes[0-9]*\.dex$') {
@@ -70,6 +70,7 @@ try {
     if ($fingerprints.Count -ne 1 -or $fingerprints[0] -ne $config.releaseFingerprint) { throw 'Unexpected signing certificate.' }
     Invoke-Checked $aligner @('-c', '-P', '16', '4', $signed)
     $output = Join-Path (Join-Path $projectRoot 'dist') $apkName
+    New-Item -ItemType Directory -Path (Split-Path -Parent $output) -Force | Out-Null
     Copy-Item -LiteralPath $signed -Destination $output
     $hash = (Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($hash -ne (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'APK copy hash mismatch.' }

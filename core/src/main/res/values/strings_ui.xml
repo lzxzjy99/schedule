@@ -11,6 +11,7 @@
     <string name="home_reminder_blocked">提醒尚未就绪：点此开启通知</string>
     <string name="home_reminder_approximate">提醒尚未就绪：点此开启准时提醒</string>
     <string name="home_reminder_failed">提醒安排失败，点此检查</string>
+    <string name="home_hidden_events">本周另有 %1$d 个时段外日程，点击查看</string>
     <string name="course_changed">课程安排已变化，请查看最新课表。</string>
     <string name="event_new">新建日程</string>
     <string name="event_edit">编辑日程</string>

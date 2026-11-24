@@ -5,6 +5,7 @@ import com.lzx21.schedule.domain.reminder.ReceiptState
 import com.lzx21.schedule.domain.reminder.ReminderReceipt
 import com.lzx21.schedule.domain.reminder.TimedReminder
 import com.lzx21.schedule.domain.repository.ReminderStore
+import java.time.Clock
 import java.time.Instant
 import kotlinx.coroutines.flow.combine
 
@@ -23,21 +24,29 @@ interface ReminderReceiptDao {
     @Query("DELETE FROM reminder_receipts WHERE state IN ('DISMISSED', 'NOTIFIED') AND triggerMillis < :before") suspend fun prune(before: Long)
 }
 
-class RoomReminderStore(private val database: TimetableDatabase) : ReminderStore {
+class RoomReminderStore(private val database: TimetableDatabase, private val clock: Clock = Clock.systemUTC()) : ReminderStore {
     private val dao = database.reminderReceiptDao()
     override val changes = combine(database.personalEventDao().observeAll(), dao.observe()) { _, _ -> Unit }
     override suspend fun snapshot() = database.readReminderSource()
     override suspend fun beginRinging(items: List<TimedReminder>) = record(items, ReceiptState.RINGING)
     override suspend fun notifyOnly(items: List<TimedReminder>) = record(items, ReceiptState.NOTIFIED)
     private suspend fun record(items: List<TimedReminder>, state: ReceiptState) = database.withTransaction {
+        dao.prune(cutoff(clock.instant()))
         val existing = dao.all().associateBy { it.key }
         dao.save(items.filter { existing[it.key]?.state.let { saved -> saved == null || saved == ReceiptState.TEST_SCHEDULED.name } }
             .map { ReminderReceiptEntity(it.key, it.trigger.toEpochMilli(), state.name) })
     }
-    override suspend fun dismiss(keys: List<String>) { if (keys.isNotEmpty()) dao.dismiss(keys) }
+    override suspend fun dismiss(keys: List<String>) {
+        if (keys.isEmpty()) return
+        database.withTransaction {
+            dao.dismiss(keys)
+            dao.prune(cutoff(clock.instant()))
+        }
+    }
     override suspend fun scheduleTest(at: Instant) = database.withTransaction {
         dao.clearScheduledTests()
-        dao.prune(at.minusSeconds(90 * 86400L).toEpochMilli())
+        dao.prune(cutoff(at))
         dao.save(listOf(ReminderReceiptEntity("test:${at.toEpochMilli()}", at.toEpochMilli(), ReceiptState.TEST_SCHEDULED.name)))
     }
+    private fun cutoff(now: Instant) = now.minusSeconds(90 * 86400L).toEpochMilli()
 }

@@ -43,4 +43,12 @@ class TimetableBoardItemsTest {
         val touching = event.copy(start = courses.single().end)
         assertTrue(boardItems(monday, courses, listOf(touching), axis).all { it.laneCount == 1 })
     }
+
+    @Test fun `hiddenBoardEvents surfaces events wholly inside collapsed intervals`() {
+        val early = PersonalEvent("early", "晨跑", "", monday.atTime(6, 15), 45, 1)
+        val lunch = PersonalEvent("lunch", "午饭", "", monday.plusDays(1).atTime(12, 20), 40, 1)
+        val visible = PersonalEvent("visible", "正课外讨论", "", monday.plusDays(2).atTime(14, 0), 45, 1)
+        val hidden = hiddenBoardEvents(monday, listOf(early, lunch, visible), axis)
+        assertEquals(listOf(early, lunch), hidden)
+    }
 }

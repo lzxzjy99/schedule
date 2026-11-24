@@ -70,7 +70,7 @@ class EventDialogTest {
         compose.onNodeWithTag("event-start-date").performClick()
         compose.runOnUiThread {
             val picker = ShadowDialog.getLatestDialog() as android.app.DatePickerDialog
-            assertEquals(LocalDate.of(2026, 9, 21), java.time.Instant.ofEpochMilli(picker.datePicker.minDate).atZone(ZoneId.systemDefault()).toLocalDate())
+            assertEquals(LocalDate.of(2026, 9, 21), java.time.Instant.ofEpochMilli(picker.datePicker.minDate).atZone(com.lzx21.schedule.domain.time.SchoolEnvironment.calendar.zone).toLocalDate())
             picker.datePicker.updateDate(2026, 9, 20)
             picker.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         }
@@ -111,7 +111,7 @@ class EventDialogTest {
         compose.onNodeWithTag("event-start-date").performScrollTo().performClick()
         compose.runOnUiThread {
             val picker = ShadowDialog.getLatestDialog() as android.app.DatePickerDialog
-            assertEquals(LocalDate.of(2026, 9, 20), java.time.Instant.ofEpochMilli(picker.datePicker.minDate).atZone(ZoneId.systemDefault()).toLocalDate())
+            assertEquals(LocalDate.of(2026, 9, 20), java.time.Instant.ofEpochMilli(picker.datePicker.minDate).atZone(com.lzx21.schedule.domain.time.SchoolEnvironment.calendar.zone).toLocalDate())
             picker.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
         }
         compose.onNodeWithTag("event-start-confirm").performClick()

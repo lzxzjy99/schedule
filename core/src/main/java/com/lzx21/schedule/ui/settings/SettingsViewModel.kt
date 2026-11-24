@@ -35,6 +35,7 @@ class SettingsViewModel(private val repository: SettingsRepository, private val 
     val state = mutable.asStateFlow()
     private val refreshChannel = Channel<Unit>(Channel.BUFFERED)
     val refreshRequests: Flow<Unit> = refreshChannel.receiveAsFlow()
+    private var editGeneration = 0L
     init {
         viewModelScope.launch {
             repository.state.catch { mutable.update { it.copy(message = SettingsMessage.READ_FAILED) } }.collect { config ->
@@ -48,13 +49,27 @@ class SettingsViewModel(private val repository: SettingsRepository, private val 
     }
     fun change(update: (SettingsDraft) -> SettingsDraft) {
         val current = state.value
-        if (!current.busy && current.draft != null) mutable.value = current.copy(draft = update(current.draft), dirty = true, message = null, validationIssue = null)
+        if (!current.busy && current.draft != null) {
+            editGeneration++
+            mutable.value = current.copy(draft = update(current.draft), dirty = true, message = null, validationIssue = null)
+        }
     }
-    fun reload() { viewModelScope.launch {
-        try { val config = repository.current(); mutable.update { it.copy(draft = SettingsDraft(config), dirty = false, message = null, validationIssue = null) } }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { mutable.update { it.copy(message = SettingsMessage.READ_FAILED) } }
-    } }
+    fun reload() {
+        val generation = editGeneration
+        viewModelScope.launch {
+            try {
+                val config = repository.current()
+                mutable.update {
+                    if (generation != editGeneration || it.busy) it
+                    else it.copy(draft = SettingsDraft(config), dirty = false, message = null, validationIssue = null)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (generation == editGeneration) mutable.update { it.copy(message = SettingsMessage.READ_FAILED) }
+            }
+        }
+    }
     fun save() {
         if (state.value.busy) return
         val draft = state.value.draft ?: return
@@ -68,6 +83,7 @@ class SettingsViewModel(private val repository: SettingsRepository, private val 
             try {
             when (repository.save(config)) {
                 SettingsSaveResult.SAVED -> {
+                    editGeneration++
                     val saved = repository.current()
                     val scheduled = try { schedule(saved) } catch (_: Exception) { false }
                     mutable.update { it.copy(busy = false, dirty = false, draft = SettingsDraft(saved),

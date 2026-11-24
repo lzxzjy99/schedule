@@ -126,4 +126,20 @@ class SettingsViewModelTest {
         assertFalse(model.state.value.checking)
         assertEquals(SettingsMessage.CHECK_FAILED, model.state.value.message)
     }
+
+    @Test fun `reload does not overwrite edits made while loading`() = runTest {
+        runCurrent()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slowRepo = object : com.lzx21.schedule.domain.repository.SettingsRepository by repository {
+            override suspend fun current() = repository.current().also { gate.await() }
+        }
+        val slowModel = SettingsViewModel(slowRepo) { true }.also { store.put("slow", it) }
+        runCurrent()
+        slowModel.reload()
+        slowModel.change { it.copy(presets = "并发新输入") }
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("并发新输入", slowModel.state.value.draft!!.presets)
+        assertTrue(slowModel.state.value.dirty)
+    }
 }
