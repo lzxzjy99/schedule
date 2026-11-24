@@ -82,7 +82,12 @@ class CourseReminderReceiverTest {
         store.notifyOnly(listOf(quiet))
         store.scheduleTest(at.plusSeconds(60))
         val receiver = CourseReminderReceiver()
-        context.registerReceiver(receiver, IntentFilter(RingingNotification.STOP))
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(RingingNotification.STOP),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
         try {
             context.sendBroadcast(Intent(RingingNotification.STOP))
             // Both the empty ringing sync and the receiver's finally block stop the service.
@@ -118,7 +123,12 @@ class CourseReminderReceiverTest {
             override suspend fun snapshot(): ReminderSource = error("storage failure")
         }
         val receiver = CourseReminderReceiver()
-        context.registerReceiver(receiver, IntentFilter(RingingNotification.STOP))
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(RingingNotification.STOP),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
         try {
             context.sendBroadcast(Intent(RingingNotification.STOP))
             val stop = withTimeout(5_000) {
