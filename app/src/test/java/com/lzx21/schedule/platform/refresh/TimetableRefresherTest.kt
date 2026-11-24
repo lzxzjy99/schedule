@@ -20,6 +20,28 @@ class TimetableRefresherTest {
     private val clock = Clock.fixed(Instant.parse("2026-10-21T00:00:00Z"), ZoneOffset.UTC)
     private fun seeded() { repository.state.value = TimetableRead.Ready(SavedTimetable(plan.semester, plan.courses, plan.meetings, 1)) }
     private fun refresher(fetch: suspend () -> SchoolFetch) = TimetableRefresher(settings, repository, { fetch() }, clock)
+    @Test fun `verified snapshot missing one course requires review and preserves saved timetable`() = runTest {
+        val full = coursePlan(courseText(), courseText(code = "PHY10001", schedule = "1-16周,星期二,第1节,教室A"))
+        val previous = SavedTimetable(full.semester, full.courses, full.meetings, 7)
+        repository.state.value = TimetableRead.Ready(previous)
+        assertTrue(plan.isValidForSave())
+        assertEquals(RefreshOutcome.REVIEW_REQUIRED,
+            refresher { SchoolFetch.Captured(plan.snapshot, listOf("2026-2027-1")) }.run())
+        assertEquals(0, repository.saves)
+        assertEquals(previous, (repository.state.value as TimetableRead.Ready).value)
+    }
+    @Test fun `verified snapshot missing one meeting of the same course requires review`() = runTest {
+        val full = coursePlan(courseText(), courseText(schedule = "1-16周,星期三,第1节,教室A"))
+        assertEquals(plan.courses, full.courses)
+        assertEquals(plan.meetings.size + 1, full.meetings.size)
+        val previous = SavedTimetable(full.semester, full.courses, full.meetings, 7)
+        repository.state.value = TimetableRead.Ready(previous)
+        assertTrue(plan.isValidForSave())
+        assertEquals(RefreshOutcome.REVIEW_REQUIRED,
+            refresher { SchoolFetch.Captured(plan.snapshot, listOf("2026-2027-1")) }.run())
+        assertEquals(0, repository.saves)
+        assertEquals(previous, (repository.state.value as TimetableRead.Ready).value)
+    }
     @Test fun `unchanged captures do not rewrite school data`() = runTest {
         seeded()
         refresher { SchoolFetch.Captured(plan.snapshot) }.run()

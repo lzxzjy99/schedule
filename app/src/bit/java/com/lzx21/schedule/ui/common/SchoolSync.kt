@@ -15,7 +15,7 @@ suspend fun ComponentActivity.syncSchool(automatic: Boolean = false) {
     val refresher = (application as ScheduleApplication).container.refresher
     val outcome = refresher.run(automatic = automatic)
     showSyncSuccess(outcome)
-    if (outcome == RefreshOutcome.LOGIN_REQUIRED || (!automatic && outcome == RefreshOutcome.FAILED)) {
+    if (!automatic && (outcome == RefreshOutcome.LOGIN_REQUIRED || outcome == RefreshOutcome.FAILED)) {
         if (!isFinishing && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) openSchoolPage()
     }
 }

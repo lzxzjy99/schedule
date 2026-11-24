@@ -93,7 +93,7 @@ internal class TjuImportViewModel(
         record(TjuImportCheckpoint.AUTHENTICATING)
         mutableState.value = old.copy(stage = TjuStage.SIGNING_IN, issue = null, formatPart = null, image = null)
         launch {
-            val plan = session.import(current, account.trim(), password.trim(), code.trim(), selected) {
+            val plan = session.import(current, account.trim(), password, code.trim(), selected) {
                 if (it == TjuStage.READING) record(TjuImportCheckpoint.READING)
                 mutableState.value = state.value.copy(stage = it)
             }

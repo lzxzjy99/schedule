@@ -55,6 +55,7 @@ class SchoolSnapshotFetcher(private val context: Context,
                 else onStage(if (page.canRead) SyncStage.READING else SyncStage.CONNECTING)
             }, { finish(SchoolFetch.Failed) }, { result ->
                 if (result !is CaptureResult.Success) finish(SchoolFetch.Failed)
+                else if (result.semesterLabels != null) finish(SchoolFetch.Captured(result.snapshot, result.semesterLabels))
                 else session.readSemesterLabels { labels ->
                     if (labels == null) finish(SchoolFetch.Failed)
                     else finish(SchoolFetch.Captured(result.snapshot, labels))

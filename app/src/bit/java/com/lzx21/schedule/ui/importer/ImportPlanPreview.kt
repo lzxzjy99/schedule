@@ -48,8 +48,10 @@ fun ImportPlanPreview(state: BitImportUiState, onReviewWarnings: (Boolean) -> Un
                     Text(stringResource(R.string.course_preview_count, plan.courses.size, plan.meetings.size), style = MaterialTheme.typography.titleMedium)
                     if (!plan.isValidForSave()) Text(stringResource(R.string.course_preview_nothing), color = MaterialTheme.colorScheme.error)
                     if (!state.storageReady) Text(stringResource(R.string.course_preview_storage_wait), color = MaterialTheme.colorScheme.error)
+                    if (state.semesterMismatch) Text(stringResource(R.string.course_preview_semester_mismatch), color = MaterialTheme.colorScheme.error)
+                    if (state.semesterUnverified) Text(stringResource(R.string.course_preview_semester_unverified), color = MaterialTheme.colorScheme.error)
                 }
-                if (plan.unresolved.isNotEmpty() || plan.conflicts.isNotEmpty()) {
+                if (state.semesterUnverified || plan.unresolved.isNotEmpty() || plan.conflicts.isNotEmpty()) {
                     item {
                         Text(stringResource(R.string.course_preview_warnings, plan.unresolved.size, plan.conflicts.size), color = MaterialTheme.colorScheme.error)
                         Row {

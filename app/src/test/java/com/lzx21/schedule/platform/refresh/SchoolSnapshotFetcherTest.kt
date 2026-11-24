@@ -39,6 +39,7 @@ class SchoolSnapshotFetcherTest {
     private val stages = mutableListOf<SyncStage>()
     private var destination = BitPagePolicy.TIMETABLE_URL
     private var stalled = false
+    private var holdLabels = false
     @Before fun setup() { Dispatchers.setMain(StandardTestDispatcher()) }
     @After fun cleanup() { Dispatchers.resetMain() }
     private fun runner(): SchoolSnapshotFetcher {
@@ -65,6 +66,8 @@ class SchoolSnapshotFetcherTest {
         idle(2250); runCurrent()
         val captured = job.await() as SchoolFetch.Captured
         assertEquals(listOf("2026-2027-1"), captured.semesterLabels)
+        assertEquals(engine.requests.count { it.optString("op") == "read" },
+            engine.requests.count { it.optString("op") == "semester" })
         assertTrue(engine.closed)
         assertTrue(SyncStage.LOGIN in stages)
     }
@@ -95,6 +98,58 @@ class SchoolSnapshotFetcherTest {
         assertEquals(SchoolFetch.LoginRequired, job.await())
         assertEquals(1, engine.requests.count { it.optString("op") == "login" && it.getJSONObject("args").optString("action") == "fill" })
     }
+    private fun manualSession() = BitWebSession({}, {}, engineFactory = { _, _, listener ->
+        FakeEngine(listener).also { engine = it }
+    }).also { it.create(context) }
+
+    @Test fun `manual capture waits for labels from the same page generation`() {
+        holdLabels = true
+        val session = manualSession()
+        val replies = mutableListOf<CaptureResult>()
+        session.read(replies::add)
+        assertTrue(replies.isEmpty())
+        engine.pendingLabels!!.receive("{\"labels\":[\"2026-2027-1\"]}")
+        assertEquals(listOf("2026-2027-1"), (replies.single() as CaptureResult.Success).semesterLabels)
+        idle(6_001)
+        assertEquals(1, replies.size)
+        session.release(engine.widget)
+    }
+
+    @Test fun `navigation during labels rejects the whole capture`() {
+        holdLabels = true
+        val session = manualSession()
+        val replies = mutableListOf<CaptureResult>()
+        session.read(replies::add)
+        engine.revision++
+        engine.pendingLabels!!.receive("{\"labels\":[\"2026-2027-1\"]}")
+        assertEquals(CaptureResult.Failure(CaptureIssue.NAVIGATION_CHANGED), replies.single())
+        session.release(engine.widget)
+    }
+
+    @Test fun `engine replacement during labels rejects the whole capture`() {
+        holdLabels = true
+        val session = manualSession()
+        val replies = mutableListOf<CaptureResult>()
+        session.read(replies::add)
+        val old = engine
+        session.release(old.widget)
+        session.create(context)
+        old.pendingLabels!!.receive("{\"labels\":[\"2026-2027-1\"]}")
+        assertEquals(CaptureResult.Failure(CaptureIssue.NAVIGATION_CHANGED), replies.single())
+        session.release(engine.widget)
+    }
+
+    @Test fun `label read shares the capture timeout and ignores late replies`() {
+        holdLabels = true
+        val session = manualSession()
+        val replies = mutableListOf<CaptureResult>()
+        session.read(replies::add)
+        idle(6_001)
+        assertEquals(CaptureResult.Failure(CaptureIssue.TIMEOUT), replies.single())
+        engine.pendingLabels!!.receive("{\"labels\":[]}")
+        assertEquals(1, replies.size)
+        session.release(engine.widget)
+    }
     private fun idle(millis: Long) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis)) }
     private inner class FakeEngine(val listener: EnginePage.Listener) : EnginePage {
         val widget = View(context)
@@ -103,6 +158,7 @@ class SchoolSnapshotFetcherTest {
         var closed = false
         var wasHeadless = false
         var loginResult = "submitted"
+        var pendingLabels: EnginePage.Reply? = null
         val requests = mutableListOf<JSONObject>()
         override fun setHeadless(value: Boolean) { wasHeadless = value }
         override fun getView() = widget
@@ -119,6 +175,7 @@ class SchoolSnapshotFetcherTest {
         override fun close() { closed = true }
         override fun request(command: JSONObject, reply: EnginePage.Reply) {
             requests += command
+            if (command.optString("op") == "semester" && holdLabels) { pendingLabels = reply; return }
             val args = command.optJSONObject("args")
             val result = when (command.optString("op")) {
                 "login" -> JSONObject().put("status", if (args?.optString("action") == "fill") loginResult else "ready").toString()

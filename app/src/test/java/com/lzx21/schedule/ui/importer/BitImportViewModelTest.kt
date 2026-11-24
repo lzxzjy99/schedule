@@ -35,12 +35,83 @@ class BitImportViewModelTest {
 
     private fun model(repository: FakeTimetableRepository) = BitImportViewModel(repository, FakeSettingsRepository(), Dispatchers.Main).also { models.put("import", it) }
 
+    @Test fun `matched semester labels allow explicit save without warning review`() = runTest {
+        val repository = FakeTimetableRepository()
+        val model = model(repository)
+        runCurrent()
+        model.onCapture(CaptureResult.Success(courseSnapshot(courseText()), listOf("2026-2027-1")))
+        runCurrent()
+        assertFalse(model.state.value.semesterMismatch)
+        assertFalse(model.state.value.semesterUnverified)
+        model.requestSave()
+        model.confirmSave()
+        runCurrent()
+        assertEquals(1, repository.saves)
+    }
+
+    @Test fun `semester label verification uses the selected settings semester`() = runTest {
+        val repository = FakeTimetableRepository()
+        val settings = FakeSettingsRepository()
+        settings.save(settings.current().copy(term = 2))
+        val model = BitImportViewModel(repository, settings, Dispatchers.Main).also { models.put("import", it) }
+        runCurrent()
+        model.onCapture(CaptureResult.Success(courseSnapshot(courseText()), listOf("2026-2027-2")))
+        runCurrent()
+        assertFalse(model.state.value.semesterMismatch)
+        assertFalse(model.state.value.semesterUnverified)
+        model.requestSave()
+        assertNotNull(model.state.value.confirmation)
+    }
+
+    @Test fun `mismatched and conflicting semester labels block save even after review`() = runTest {
+        val repository = FakeTimetableRepository()
+        val model = model(repository)
+        runCurrent()
+        for (labels in listOf(listOf("2026-2027-2"), listOf("2025-2026-1"), listOf("2026-2027-1", "2026-2027-2"))) {
+            model.onCapture(CaptureResult.Success(courseSnapshot(courseText()), labels))
+            runCurrent()
+            assertTrue(model.state.value.semesterMismatch)
+            model.reviewWarnings(true)
+            model.requestSave()
+            model.confirmSave()
+            runCurrent()
+            assertNull(model.state.value.confirmation)
+            assertEquals(0, repository.saves)
+            model.returnToPage()
+            assertFalse(model.state.value.semesterMismatch)
+            assertFalse(model.state.value.semesterUnverified)
+        }
+    }
+
+    @Test fun `empty unrecognized or invalid labels require review before saving`() = runTest {
+        for (labels in listOf(emptyList(), listOf("我的课表"), List(41) { "2026-2027-1" })) {
+            val repository = FakeTimetableRepository()
+            val model = model(repository)
+            runCurrent()
+            model.onCapture(CaptureResult.Success(courseSnapshot(courseText()), labels))
+            runCurrent()
+            assertTrue(model.state.value.semesterUnverified)
+            assertFalse(model.state.value.semesterMismatch)
+            model.requestSave()
+            assertNull(model.state.value.confirmation)
+            assertEquals(0, repository.saves)
+            model.reviewWarnings(true)
+            model.requestSave()
+            model.confirmSave()
+            runCurrent()
+            assertEquals(1, repository.saves)
+            assertTrue(repository.reviewed)
+        }
+    }
+
     @Test fun `reading produces preview and never saves without explicit confirmation`() = runTest {
         val repository = FakeTimetableRepository()
         val model = model(repository)
         model.onCapture(CaptureResult.Success(courseSnapshot(courseText())))
         runCurrent()
         assertEquals(1, model.state.value.plan?.courses?.size)
+        assertFalse(model.state.value.semesterMismatch)
+        assertFalse(model.state.value.semesterUnverified)
         assertEquals(0, repository.saves)
         model.requestSave()
         assertNotNull(model.state.value.confirmation)

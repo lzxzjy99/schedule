@@ -3,6 +3,7 @@ package com.lzx21.schedule.ui.importer
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
@@ -14,7 +15,7 @@ import com.lzx21.schedule.domain.login.LoginInputRules
 
 @Composable
 internal fun RememberSchoolLoginDialog(busy: Boolean, error: Boolean, onSave: (LoginCredentials) -> Unit, onDismiss: () -> Unit) {
-    var account by remember { mutableStateOf(TextFieldValue()) }
+    var account by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var password by remember { mutableStateOf(TextFieldValue()) }
     val valid = LoginInputRules.validate(account.text.trim(), password.text) == null
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() },

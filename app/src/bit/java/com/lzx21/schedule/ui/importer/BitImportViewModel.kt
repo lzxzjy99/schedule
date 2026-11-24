@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.lzx21.schedule.domain.importer.BitCourseParser
 import com.lzx21.schedule.domain.importer.CourseImportPlan
 import com.lzx21.schedule.domain.importer.TimetableSnapshot
+import com.lzx21.schedule.domain.importer.SemesterLabels
 import com.lzx21.schedule.domain.model.SavedTimetable
 import com.lzx21.schedule.domain.repository.ImportSaveResult
 import com.lzx21.schedule.domain.repository.TimetableRead
@@ -42,6 +43,8 @@ data class BitImportUiState(
     val existing: SavedTimetable? = null,
     val storageReady: Boolean = false,
     val reviewedWarnings: Boolean = false,
+    val semesterMismatch: Boolean = false,
+    val semesterUnverified: Boolean = false,
     val confirmation: ImportConfirmation? = null,
     val saving: Boolean = false,
     val saved: Boolean = false,
@@ -95,10 +98,14 @@ class BitImportViewModel(private val repository: TimetableRepository, private va
         }
         result as CaptureResult.Success
         parserJob?.cancel()
+        val semester = state.value.semester
+        val found = result.semesterLabels?.let(SemesterLabels::extract)
+        val expected = SemesterLabels.extract(listOf(semester.name))
         mutableState.update { it.copy(reading = true, snapshot = result.snapshot, plan = null,
-            reviewedWarnings = false, saveResult = null, issue = null) }
+            reviewedWarnings = false, saveResult = null, issue = null, confirmation = null,
+            semesterMismatch = !found.isNullOrEmpty() && found != expected,
+            semesterUnverified = result.semesterLabels != null && found.isNullOrEmpty()) }
         parserJob = viewModelScope.launch {
-            val semester = state.value.semester
             val plan = withContext(parsingDispatcher) { BitCourseParser.parse(result.snapshot, semester) }
             mutableState.update { it.copy(reading = false, plan = plan) }
         }
@@ -108,7 +115,7 @@ class BitImportViewModel(private val repository: TimetableRepository, private va
         if (state.value.saving) return
         parserJob?.cancel()
         mutableState.update { it.copy(snapshot = null, plan = null, reading = false, issue = null,
-            confirmation = null, saveResult = null, reviewedWarnings = false) }
+            confirmation = null, saveResult = null, reviewedWarnings = false, semesterMismatch = false, semesterUnverified = false) }
     }
 
     fun reviewWarnings(value: Boolean) { mutableState.update { it.copy(reviewedWarnings = value) } }
@@ -116,8 +123,8 @@ class BitImportViewModel(private val repository: TimetableRepository, private va
     fun requestSave() {
         val current = state.value
         val plan = current.plan ?: return
-        if (current.saving || !current.storageReady || !plan.isValidForSave()) return
-        if ((plan.unresolved.isNotEmpty() || plan.conflicts.isNotEmpty()) && !current.reviewedWarnings) return
+        if (current.saving || !current.storageReady || !plan.isValidForSave() || current.semesterMismatch) return
+        if ((current.semesterUnverified || plan.unresolved.isNotEmpty() || plan.conflicts.isNotEmpty()) && !current.reviewedWarnings) return
         mutableState.update { it.copy(confirmation = ImportConfirmation(plan, current.existing, current.reviewedWarnings), saveResult = null) }
     }
 

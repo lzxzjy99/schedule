@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="course_preview_semester_mismatch">网页学期与应用设置不一致，无法保存。请切换网页学期或修改应用的学期设置后重新读取。</string>
+    <string name="course_preview_semester_unverified">未能识别网页学期。请核对网页与应用设置的学期一致，并勾选已核对后保存。</string>
     <string name="app_name">轻课</string>
     <string name="import_title">导入课表</string>
     <string name="import_close">关闭</string>

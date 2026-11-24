@@ -131,9 +131,9 @@ class BitWebSession(
         val page = engine ?: return onResult(null)
         if (!BitPagePolicy.canExtract(page.url.orEmpty())) return onResult(null)
         val generation = page.generation
-        request("semester") { response ->
-            if (page !== engine || generation != page.generation) return@request
-            val labels = JavascriptReplyDecoder.decodeObject(response, 20_000)?.optJSONArray("labels")
+        page.request(JSONObject().put("op", "semester").put("args", JSONObject())) { response ->
+            if (page !== engine || generation != page.generation) { onResult(null); return@request }
+            val labels = JavascriptReplyDecoder.decodeObject(JSONObject.quote(response), 20_000)?.optJSONArray("labels")
             onResult(if (labels == null || labels.length() > 40) null else
                 (0 until labels.length()).mapNotNull { labels.opt(it) as? String }.takeIf {
                     it.size == labels.length() && it.all { text -> text.length <= 160 }
@@ -147,16 +147,30 @@ class BitWebSession(
         }
         val generation = page.generation
         var completed = false
-        val timeout = Runnable { if (!completed) { completed = true; onResult(CaptureResult.Failure(CaptureIssue.TIMEOUT)) } }
+        val timeout = Runnable { if (!completed) { completed = true; onResult(CaptureResult.Failure(
+            if (page !== engine || generation != page.generation) CaptureIssue.NAVIGATION_CHANGED else CaptureIssue.TIMEOUT)) } }
+        fun finish(result: CaptureResult) {
+            if (completed) return
+            completed = true
+            handler.removeCallbacks(timeout)
+            onResult(result)
+        }
         handler.postDelayed(timeout, 6_000)
         val limits = JSONObject().put("maxRows", SnapshotValidator.MAX_ROWS).put("maxColumns", SnapshotValidator.MAX_COLUMNS)
             .put("maxCellChars", SnapshotValidator.MAX_CELL_CHARS).put("maxTextChars", SnapshotValidator.MAX_TEXT_CHARS)
             .put("weekdayLabels", JSONObject(SnapshotValidator.weekdayLabels))
-        request("read", limits) { response ->
+        page.request(JSONObject().put("op", "read").put("args", limits)) { response ->
             if (completed) return@request
-            completed = true; handler.removeCallbacks(timeout)
-            onResult(if (generation != page.generation) CaptureResult.Failure(CaptureIssue.NAVIGATION_CHANGED)
-                else TimetableCaptureDecoder.decodeJavascriptResult(response))
+            if (page !== engine || generation != page.generation) {
+                finish(CaptureResult.Failure(CaptureIssue.NAVIGATION_CHANGED)); return@request
+            }
+            when (val decoded = TimetableCaptureDecoder.decodeJavascriptResult(JSONObject.quote(response))) {
+                is CaptureResult.Failure -> finish(decoded)
+                is CaptureResult.Success -> readSemesterLabels { labels ->
+                    finish(if (page !== engine || generation != page.generation) CaptureResult.Failure(CaptureIssue.NAVIGATION_CHANGED)
+                        else CaptureResult.Success(decoded.snapshot, labels ?: emptyList()))
+                }
+            }
         }
     }
     fun release(view: View) {

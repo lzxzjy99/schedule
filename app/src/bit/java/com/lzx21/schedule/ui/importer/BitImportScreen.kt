@@ -98,7 +98,8 @@ fun BitImportScreen(viewModel: BitImportViewModel, onClose: () -> Unit) {
                     state.saveResult?.let { ImportSaveMessage(it) }
                     val plan = state.plan
                     Button(onClick = viewModel::requestSave, enabled = !state.saving && state.storageReady && plan != null &&
-                        plan.isValidForSave() && (state.reviewedWarnings || (plan.unresolved.isEmpty() && plan.conflicts.isEmpty())),
+                        !state.semesterMismatch && plan.isValidForSave() &&
+                        (state.reviewedWarnings || (!state.semesterUnverified && plan.unresolved.isEmpty() && plan.conflicts.isEmpty())),
                         modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.course_save_button))
                     }

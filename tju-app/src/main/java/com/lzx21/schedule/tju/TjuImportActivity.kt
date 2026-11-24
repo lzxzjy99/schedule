@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -113,9 +114,9 @@ private fun Saved(preview: TjuPreview, onShowDate: (LocalDate) -> Unit, modifier
 private fun Login(state: TjuImportState, model: TjuImportViewModel, modifier: Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
-    var account by remember { mutableStateOf(TextFieldValue()) }
+    var account by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var password by remember { mutableStateOf(TextFieldValue()) }
-    var code by remember(state.image) { mutableStateOf(TextFieldValue()) }
+    var code by rememberSaveable(state.image, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val image = remember(state.image) {
         state.image?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
     }

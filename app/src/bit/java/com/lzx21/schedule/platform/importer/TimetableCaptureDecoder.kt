@@ -8,7 +8,7 @@ import com.lzx21.schedule.platform.web.JavascriptReplyDecoder
 import org.json.JSONArray
 
 sealed interface CaptureResult {
-    data class Success(val snapshot: TimetableSnapshot) : CaptureResult
+    data class Success(val snapshot: TimetableSnapshot, val semesterLabels: List<String>? = null) : CaptureResult
     data class Failure(val issue: CaptureIssue) : CaptureResult
 }
 

@@ -225,12 +225,17 @@ class TjuSchoolTest {
                 }
             }
             val checkpoints = mutableListOf<TjuImportCheckpoint>()
-            val importer = TjuImportViewModel(preferences, timetable, { checkpoints.add(it) }) { TjuSchool(FakeTransport()) }
+            val transport = FakeTransport()
+            val importer = TjuImportViewModel(preferences, timetable, { checkpoints.add(it) }) { TjuSchool(transport) }
             store.put("importer", importer)
             withTimeout(5_000) { importer.state.first { it.image != null } }
-            importer.submit("synthetic", "synthetic", "AAAA")
+            importer.submit(" synthetic ", " synthetic \t", " AAAA ")
             val preview = requireNotNull(withTimeout(5_000) { importer.state.first { it.preview != null }.preview })
             assertEquals(3, preview.plan.meetings.size)
+            assertEquals("9", transport.loginFields["ul"])
+            assertEquals("12", transport.loginFields["pl"])
+            assertEquals("AAAA", transport.loginFields["code"])
+            assertEquals(TjuCas.encode("synthetic" + " synthetic \t" + "LT-EXAMPLE-cas"), transport.loginFields["rsa"])
             assertEquals(5, preview.weekToShow(LocalDate.of(2026, 11, 18)))
             assertNull((written.value as TimetableRead.Ready).value)
             importer.save(false)
@@ -242,6 +247,16 @@ class TjuSchoolTest {
             store.clear()
             Dispatchers.resetMain()
         }
+    }
+
+    @Test fun passwordWhitespaceReachesSchoolEncodingUnmodified() = runTest {
+        val transport = FakeTransport()
+        val school = TjuSchool(transport)
+        val password = " test \t"
+        school.import(school.challenge(), "synthetic", password, "AAAA", settings) {}
+        assertEquals(password.length.toString(), transport.loginFields["pl"])
+        assertEquals(TjuCas.encode("synthetic" + password + "LT-EXAMPLE-cas"), transport.loginFields["rsa"])
+        assertNotEquals(TjuCas.encode("synthetic" + password.trim() + "LT-EXAMPLE-cas"), transport.loginFields["rsa"])
     }
 
     private inner class FakeTransport(private val reject: Boolean = false) : TjuTransport {
