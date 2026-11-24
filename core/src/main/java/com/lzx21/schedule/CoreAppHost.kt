@@ -23,7 +23,7 @@ interface CoreContainer {
     val analyzeMessages: AnalyzeMessages
     val chatNotifications: ChatNotificationAutomation
     val reminderDevice: ReminderDevice
-    val reminderStore: RoomReminderStore
+    val reminderStore: ReminderStore
     val reminders: ReminderCoordinator
 }
 

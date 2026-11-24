@@ -108,7 +108,7 @@
     <string name="reminder_exact">开启准时提醒</string>
     <string name="reminder_test">立即试响</string>
     <string name="reminder_retry">重试安排</string>
-    <string name="reminder_help">课程默认提前30分钟、日程提前10分钟提醒。若触发时仍有其他课程或日程，只通知，不再补响；空闲时持续响铃到手动停止。使用闹钟音量并遵循勿扰设置。vivo请允许自启动和后台运行；强行停止后需重新打开应用，关机时无法提醒。</string>
+    <string name="reminder_help">课程默认提前30分钟、日程提前10分钟提醒。若触发时仍有其他课程或日程，只通知，不再补响；空闲时响铃，可手动停止；最长15分钟，所有响铃事项结束时也会自动停止。使用闹钟音量并遵循勿扰设置。vivo请允许自启动和后台运行；强行停止后需重新打开应用，关机时无法提醒。</string>
     <string name="reminder_permission_denied">通知未开启，再点“开启通知”可进入系统设置。</string>
     <string name="reminder_system_settings">请在手机系统设置中开启%1$s的通知和提醒权限。</string>
     <string name="reminder_test_sent">已请求试响；请从通知或此页停止响铃。</string>

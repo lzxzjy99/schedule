@@ -122,16 +122,31 @@ class ReminderCoordinatorTest {
         assertNotNull(store.source.timetable)
         assertEquals(Instant.parse("2026-10-19T01:25:00Z"), device.scheduled)
     }
-    @Test fun `valid ringing continues beyond event end until a manual stop`() = runTest {
+    @Test fun `valid ringing continues before event end until a manual stop`() = runTest {
         coordinator.reconcile()
         clock.current = device.scheduled!!
         coordinator.reconcile(clock.current)
-        clock.current = clock.current.plusSeconds(8 * 3600)
+        clock.current = device.ringing.single().end.minusMillis(1)
         coordinator.reconcile(allowStart = true)
         assertEquals(1, device.ringing.size)
         store.dismiss(device.ringing.map { it.key })
         coordinator.reconcile()
         assertTrue(device.ringing.isEmpty())
+        assertEquals(ReceiptState.DISMISSED, store.source.receipts.single().state)
+    }
+    @Test fun `ringing expires and is dismissed at event end including after restart`() = runTest {
+        coordinator.reconcile()
+        clock.current = device.scheduled!!
+        coordinator.reconcile(clock.current)
+        val item = device.ringing.single()
+        clock.current = item.end
+        ReminderCoordinator(store, device, clock).reconcile(allowStart = true)
+        assertTrue(device.ringing.isEmpty())
+        assertEquals(ReceiptState.DISMISSED, store.source.receipts.single().state)
+        clock.current = item.end.plusSeconds(8 * 3600)
+        coordinator.reconcile(allowStart = true)
+        assertTrue(device.ringing.isEmpty())
+        assertEquals(1, store.deliveries)
     }
     @Test fun `occupied delivery only notifies once and never rings later when free or after restart`() = runTest {
         val busy = PersonalEvent("busy", "上一个日程", "", LocalDateTime.parse("2026-10-19T09:00"), 30)

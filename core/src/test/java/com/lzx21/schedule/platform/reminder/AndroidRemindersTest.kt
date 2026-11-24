@@ -45,7 +45,7 @@ class AndroidRemindersTest {
         device.cancel()
         assertTrue(alarms.scheduledAlarms.isEmpty())
     }
-    @Test fun `ongoing alarm notification has stop service action and no auto expiry`() {
+    @Test fun `ongoing alarm notification has explicit stop broadcast and shared delete intent`() {
         val item = plan.last()
         val note = RingingNotification.build(context, listOf(item))
         assertEquals(item.title, note.extras.getString(Notification.EXTRA_TITLE))
@@ -55,6 +55,11 @@ class AndroidRemindersTest {
         assertEquals(0L, note.timeoutAfter)
         assertTrue(note.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals(RingingNotification.STOP, shadowOf(note.actions.single().actionIntent).savedIntent.action)
+        val stop = shadowOf(note.actions.single().actionIntent)
+        assertTrue(stop.isBroadcast)
+        assertTrue(stop.isImmutable)
+        assertEquals(CourseReminderReceiver::class.java.name, stop.savedIntent.component!!.className)
+        assertEquals(note.actions.single().actionIntent, note.deleteIntent)
         assertEquals(ReminderRingingActivity::class.java.name, shadowOf(note.contentIntent).savedIntent.component!!.className)
         val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(AndroidReminders.CHANNEL)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)

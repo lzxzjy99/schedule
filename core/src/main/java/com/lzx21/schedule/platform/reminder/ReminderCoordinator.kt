@@ -47,7 +47,7 @@ class ReminderCoordinator(private val store: ReminderStore, private val device: 
             val now = clock.instant()
             val access = device.access()
             val plan = ReminderRules.plan(source)
-            val activeKeys = ReminderRules.ringing(source, plan).map { it.key }.toSet()
+            val activeKeys = ReminderRules.ringing(source, plan, now).map { it.key }.toSet()
             store.dismiss(source.receipts.filter { it.state == ReceiptState.RINGING && it.key !in activeKeys }.map { it.key })
             if (!source.settings.remindersEnabled && !source.settings.eventRemindersEnabled && activeKeys.isEmpty() &&
                 ReminderRules.pending(source, plan).isEmpty()) {
@@ -81,7 +81,7 @@ class ReminderCoordinator(private val store: ReminderStore, private val device: 
                 }
             }
             val latestPlan = ReminderRules.plan(source)
-            val ringing = ReminderRules.ringing(source, latestPlan)
+            val ringing = ReminderRules.ringing(source, latestPlan, now)
             val next = ReminderRules.next(ReminderRules.pending(source, latestPlan), now)
             if (next == null) device.cancel() else { device.schedule(next); installed = true }
             device.syncNotified(ReminderRules.notified(source, latestPlan), notificationDue)

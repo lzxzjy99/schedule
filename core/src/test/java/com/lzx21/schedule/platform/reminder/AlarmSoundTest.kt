@@ -2,6 +2,7 @@ package com.lzx21.schedule.platform.reminder
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import java.io.File
@@ -18,6 +19,36 @@ import org.robolectric.shadows.util.DataSource
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
 class AlarmSoundTest {
+    @Test fun `permanent focus loss releases player and subsequent start reacquires focus with a fresh player`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = shadowOf(context.getSystemService(AudioManager::class.java))
+        val players = mutableListOf<MediaPlayer>()
+        ShadowMediaPlayer.setCreateListener { player, _ -> players += player }
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(4000, 0) }
+        val sound = AlarmSound(context)
+        try {
+            assertTrue(sound.start())
+            val oldPlayer = players.single()
+            val request = audio.lastAudioFocusRequest
+            request.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            assertFalse(oldPlayer.isPlaying)
+            request.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertTrue(oldPlayer.isPlaying)
+            request.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            assertEquals(ShadowMediaPlayer.State.END, shadowOf(oldPlayer).state)
+            assertSame(request.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+            request.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertEquals(ShadowMediaPlayer.State.END, shadowOf(oldPlayer).state)
+            audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+            assertFalse(sound.start())
+            assertEquals(1, players.size)
+            audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+            assertTrue(sound.start())
+            assertNotSame(request, audio.lastAudioFocusRequest)
+            assertEquals(2, players.size)
+            assertTrue(players.last().isPlaying)
+        } finally { sound.stop() }
+    }
     @Test fun `custom audio is used and failed custom decoding falls back to bundled alarm`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tones = ReminderToneStore(context)

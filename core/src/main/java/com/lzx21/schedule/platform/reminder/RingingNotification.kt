@@ -21,7 +21,7 @@ object RingingNotification {
     }
     fun build(context: Context, items: List<TimedReminder> = emptyList(), failed: Boolean = false): Notification {
         AndroidReminders.ensureChannel(context)
-        val stop = PendingIntent.getService(context, ID, Intent(context, ReminderRingingService::class.java).setAction(STOP),
+        val stop = PendingIntent.getBroadcast(context, ID, Intent(context, CourseReminderReceiver::class.java).setAction(STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(context, ID, Intent(context, ReminderRingingActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

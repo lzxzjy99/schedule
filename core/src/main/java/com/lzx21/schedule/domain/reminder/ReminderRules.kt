@@ -48,6 +48,8 @@ data class TestReminder(override val trigger: Instant) : TimedReminder {
 
 /** One plan for courses, personal events and the real background alarm test. */
 object ReminderRules {
+    const val MAX_RINGING_MILLIS = 15L * 60_000L
+
     private fun occurrences(source: ReminderSource): List<CourseOccurrence> {
         val saved = source.timetable?.takeIf { it.semester == source.settings.semester } ?: return emptyList()
         return saved.meetings.flatMap { it.weeks }.distinct().filter { it in 1..SchoolEnvironment.calendar.MAX_SUPPORTED_WEEK }
@@ -71,9 +73,9 @@ object ReminderRules {
         return plan.filter { it.key !in delivered }
     }
 
-    fun ringing(source: ReminderSource, plan: List<TimedReminder> = plan(source)): List<TimedReminder> {
+    fun ringing(source: ReminderSource, plan: List<TimedReminder> = plan(source), now: Instant? = null): List<TimedReminder> {
         val active = source.receipts.filter { it.state == ReceiptState.RINGING }.map { it.key }.toSet()
-        return plan.filter { it.key in active }
+        return plan.filter { it.key in active && (now == null || now.isBefore(it.end)) }
     }
 
     fun notified(source: ReminderSource, plan: List<TimedReminder> = plan(source)): List<TimedReminder> {

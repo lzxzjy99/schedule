@@ -10,21 +10,25 @@ import java.io.File
 interface AlarmPlayback { fun start(): Boolean; fun stop() }
 
 class AlarmSound(private val context: Context) : AlarmPlayback {
+    private val lock = Any()
     private val audio = context.getSystemService(AudioManager::class.java)
     private var player: MediaPlayer? = null
     private var focusHeld = false
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+    private val focus: AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attributes).setOnAudioFocusChangeListener { change ->
-            when (change) {
-                AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> player?.pause()
-                AudioManager.AUDIOFOCUS_GAIN -> player?.start()
+            synchronized(lock) {
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS -> stop()
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> player?.pause()
+                    AudioManager.AUDIOFOCUS_GAIN -> player?.start()
+                }
             }
         }.build()
-    override fun start(): Boolean {
-        if (player != null) return true
-        return runCatching {
+    override fun start(): Boolean = synchronized(lock) {
+        if (player != null) return@synchronized true
+        runCatching {
             focusHeld = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             check(focusHeld)
             val custom = ReminderToneStore(context).selected()
@@ -48,9 +52,11 @@ class AlarmSound(private val context: Context) : AlarmPlayback {
             return created
         } catch (error: Exception) { created.release(); throw error }
     }
-    override fun stop() {
+    override fun stop(): Unit = synchronized(lock) {
         player?.release(); player = null
-        if (focusHeld) audio.abandonAudioFocusRequest(focus)
+        val abandon = focusHeld
         focusHeld = false
+        if (abandon) audio.abandonAudioFocusRequest(focus)
+        Unit
     }
 }
