@@ -1,189 +1,119 @@
 package com.lzx21.schedule.platform.refresh
 
-import android.content.Context
-import android.os.Looper
-import android.view.View
-import androidx.test.core.app.ApplicationProvider
-import com.lzx21.schoolbrowser.EnginePage
-import com.lzx21.schedule.courseSnapshot
-import com.lzx21.schedule.courseText
-import com.lzx21.schedule.domain.importer.BitPagePolicy
-import com.lzx21.schedule.domain.login.*
-import com.lzx21.schedule.platform.importer.*
-import kotlinx.coroutines.*
-import kotlinx.coroutines.test.*
-import org.json.JSONArray
-import org.json.JSONObject
-import org.junit.*
+import com.lzx21.schedule.FakeSettingsRepository
+import com.lzx21.schedule.domain.login.CredentialStore
+import com.lzx21.schedule.domain.login.CredentialsRead
+import com.lzx21.schedule.domain.login.LoginCredentials
+import com.lzx21.schedule.platform.bit.BitHttpResponse
+import com.lzx21.schedule.platform.bit.BitHttpTransport
+import com.lzx21.schedule.platform.bit.BitTeachingCenterClient
+import java.io.IOException
+import java.net.URI
+import java.util.Base64
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.LooperMode
-import java.time.Duration
+import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], manifest = Config.NONE)
-@LooperMode(LooperMode.Mode.PAUSED)
 class SchoolSnapshotFetcherTest {
-    private lateinit var engine: FakeEngine
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private var credentials: CredentialsRead = CredentialsRead.Empty
-    private val store = object : CredentialStore {
-        override suspend fun load() = credentials
-        override suspend fun save(credentials: LoginCredentials) = false
+    private val settings = FakeSettingsRepository()
+    private val aesKey = Base64.getEncoder().encodeToString(ByteArray(16) { (it + 3).toByte() })
+    private val loginHtml = """
+        <html><body><form action="login">
+          <p id="login-page-flowkey">flow-1</p>
+          <p id="login-croypto">$aesKey</p>
+        </form></body></html>
+    """.trimIndent()
+    private val scheduleJson = """
+        {"code":"0","datas":{"cxxszhxqkb":{"rows":[
+          {"XNXQDM":"2026-2027-1","KCH":"MTH10013","KCM":"数学分析","KXH":"01","SKJS":"教师甲","JASMC":"文萃楼F202","SKZC":"1111","SKXQ":1,"KSJC":3,"JSJC":4}
+        ]}}}
+    """.trimIndent()
+
+    private fun store(read: CredentialsRead) = object : CredentialStore {
+        override suspend fun load() = read
+        override suspend fun save(credentials: LoginCredentials) = true
         override suspend fun clear() = true
     }
-    private val stages = mutableListOf<SyncStage>()
-    private var destination = BitPagePolicy.TIMETABLE_URL
-    private var stalled = false
-    private var holdLabels = false
-    @Before fun setup() { Dispatchers.setMain(StandardTestDispatcher()) }
-    @After fun cleanup() { Dispatchers.resetMain() }
-    private fun runner(): SchoolSnapshotFetcher {
-        return SchoolSnapshotFetcher(context, store, sessionFactory = { page, issue, capture, status, login ->
-            BitWebSession(page, issue, capture, status, login, engineFactory = { _, _, listener ->
-                FakeEngine(listener).also { engine = it }
-            })
-        })
+
+    @Test fun `missing saved credentials immediately require login`() = runBlocking {
+        val fetcher = SchoolSnapshotFetcher(settings, store(CredentialsRead.Empty))
+        val stages = mutableListOf<SyncStage>()
+        assertEquals(SchoolFetch.LoginRequired, fetcher.fetch(stages::add))
+        assertEquals(listOf(SyncStage.PREPARING), stages)
     }
-    @Test fun `official login without new saved credentials immediately requires verification`() = runTest {
-        destination = "https://sso.bit.edu.cn/cas/login"
-        val job = async { runner().fetch(stages::add) }; runCurrent(); idle(1); runCurrent()
-        assertEquals(SchoolFetch.LoginRequired, job.await())
-        assertTrue(engine.closed)
-        assertTrue(engine.wasHeadless)
-        assertTrue(engine.requests.none { it.optString("op") == "login" })
-    }
-    @Test fun `one saved login submit can continue silently to a stable timetable and labels`() = runTest {
-        destination = "https://sso.bit.edu.cn/cas/login"
-        credentials = CredentialsRead.Saved(LoginCredentials("test-account", "test-only-secret"))
-        val job = async { runner().fetch(stages::add) }; runCurrent(); idle(1); runCurrent()
-        assertEquals(1, engine.requests.count { it.optString("op") == "login" && it.getJSONObject("args").optString("action") == "fill" })
-        engine.location = BitPagePolicy.TIMETABLE_URL; engine.revision++; engine.listener.changed()
-        idle(2250); runCurrent()
-        val captured = job.await() as SchoolFetch.Captured
+
+    @Test fun `silent fetch succeeds with saved credentials and returns parsed plan`() = runBlocking {
+        val client = BitTeachingCenterClient(fakeTransport(captchaRequired = false, rejectPassword = false, failNetwork = false))
+        val fetcher = SchoolSnapshotFetcher(settings, store(CredentialsRead.Saved(LoginCredentials("stu1", "pass1"))), client)
+        val stages = mutableListOf<SyncStage>()
+        val captured = fetcher.fetch(stages::add) as SchoolFetch.Captured
         assertEquals(listOf("2026-2027-1"), captured.semesterLabels)
-        assertEquals(engine.requests.count { it.optString("op") == "read" },
-            engine.requests.count { it.optString("op") == "semester" })
-        assertTrue(engine.closed)
+        assertNotNull(captured.plan)
+        assertEquals("数学分析", captured.plan!!.courses.single().name)
         assertTrue(SyncStage.LOGIN in stages)
-    }
-    @Test fun `captcha stops hidden sync without another credential submission`() = runTest {
-        destination = "https://sso.bit.edu.cn/cas/login"
-        credentials = CredentialsRead.Saved(LoginCredentials("test-account", "test-only-secret"))
-        val job = async { runner().fetch(stages::add) }; runCurrent()
-        engine.loginResult = "captcha"; idle(1); runCurrent()
-        assertEquals(SchoolFetch.LoginRequired, job.await())
-        assertEquals(1, engine.requests.count { it.optString("op") == "login" })
-    }
-    @Test fun `stalled engine has a finite deadline and releases resources`() = runTest {
-        stalled = true
-        val job = async { runner().fetch(stages::add) }; runCurrent(); idle(121000); runCurrent()
-        assertEquals(SchoolFetch.Failed, job.await()); assertTrue(engine.closed)
-    }
-    @Test fun `cancellation closes the engine and cannot continue silently`() = runTest {
-        stalled = true
-        val job = async { runner().fetch(stages::add) }; runCurrent(); job.cancelAndJoin(); idle(1)
-        assertTrue(engine.closed)
-        val count = engine.requests.size; idle(121000)
-        assertEquals(count, engine.requests.size)
-    }
-    @Test fun `saved password is not repeatedly submitted while school stays on login`() = runTest {
-        destination = "https://sso.bit.edu.cn/cas/login"
-        credentials = CredentialsRead.Saved(LoginCredentials("test-account", "test-only-secret"))
-        val job = async { runner().fetch(stages::add) }; runCurrent(); idle(26000); runCurrent()
-        assertEquals(SchoolFetch.LoginRequired, job.await())
-        assertEquals(1, engine.requests.count { it.optString("op") == "login" && it.getJSONObject("args").optString("action") == "fill" })
-    }
-    private fun manualSession() = BitWebSession({}, {}, engineFactory = { _, _, listener ->
-        FakeEngine(listener).also { engine = it }
-    }).also { it.create(context) }
-
-    @Test fun `manual capture waits for labels from the same page generation`() {
-        holdLabels = true
-        val session = manualSession()
-        val replies = mutableListOf<CaptureResult>()
-        session.read(replies::add)
-        assertTrue(replies.isEmpty())
-        engine.pendingLabels!!.receive("{\"labels\":[\"2026-2027-1\"]}")
-        assertEquals(listOf("2026-2027-1"), (replies.single() as CaptureResult.Success).semesterLabels)
-        idle(6_001)
-        assertEquals(1, replies.size)
-        session.release(engine.widget)
+        assertTrue(SyncStage.READING in stages)
     }
 
-    @Test fun `navigation during labels rejects the whole capture`() {
-        holdLabels = true
-        val session = manualSession()
-        val replies = mutableListOf<CaptureResult>()
-        session.read(replies::add)
-        engine.revision++
-        engine.pendingLabels!!.receive("{\"labels\":[\"2026-2027-1\"]}")
-        assertEquals(CaptureResult.Failure(CaptureIssue.NAVIGATION_CHANGED), replies.single())
-        session.release(engine.widget)
+    @Test fun `captcha challenge during background fetch yields login required`() = runBlocking {
+        val client = BitTeachingCenterClient(fakeTransport(captchaRequired = true, rejectPassword = false, failNetwork = false))
+        val fetcher = SchoolSnapshotFetcher(settings, store(CredentialsRead.Saved(LoginCredentials("stu1", "pass1"))), client)
+        assertEquals(SchoolFetch.LoginRequired, fetcher.fetch())
     }
 
-    @Test fun `engine replacement during labels rejects the whole capture`() {
-        holdLabels = true
-        val session = manualSession()
-        val replies = mutableListOf<CaptureResult>()
-        session.read(replies::add)
-        val old = engine
-        session.release(old.widget)
-        session.create(context)
-        old.pendingLabels!!.receive("{\"labels\":[\"2026-2027-1\"]}")
-        assertEquals(CaptureResult.Failure(CaptureIssue.NAVIGATION_CHANGED), replies.single())
-        session.release(engine.widget)
+    @Test fun `rejected password during background fetch yields login required`() = runBlocking {
+        val client = BitTeachingCenterClient(fakeTransport(captchaRequired = false, rejectPassword = true, failNetwork = false))
+        val fetcher = SchoolSnapshotFetcher(settings, store(CredentialsRead.Saved(LoginCredentials("stu1", "wrong"))), client)
+        assertEquals(SchoolFetch.LoginRequired, fetcher.fetch())
     }
 
-    @Test fun `label read shares the capture timeout and ignores late replies`() {
-        holdLabels = true
-        val session = manualSession()
-        val replies = mutableListOf<CaptureResult>()
-        session.read(replies::add)
-        idle(6_001)
-        assertEquals(CaptureResult.Failure(CaptureIssue.TIMEOUT), replies.single())
-        engine.pendingLabels!!.receive("{\"labels\":[]}")
-        assertEquals(1, replies.size)
-        session.release(engine.widget)
+    @Test fun `network error yields failed rather than login required`() = runBlocking {
+        val client = BitTeachingCenterClient(fakeTransport(captchaRequired = false, rejectPassword = false, failNetwork = true))
+        val fetcher = SchoolSnapshotFetcher(settings, store(CredentialsRead.Saved(LoginCredentials("stu1", "pass1"))), client)
+        assertEquals(SchoolFetch.Failed, fetcher.fetch())
     }
-    private fun idle(millis: Long) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis)) }
-    private inner class FakeEngine(val listener: EnginePage.Listener) : EnginePage {
-        val widget = View(context)
-        var location = destination
-        var revision = 1L
-        var closed = false
-        var wasHeadless = false
-        var loginResult = "submitted"
-        var pendingLabels: EnginePage.Reply? = null
-        val requests = mutableListOf<JSONObject>()
-        override fun setHeadless(value: Boolean) { wasHeadless = value }
-        override fun getView() = widget
-        override fun getUrl() = location
-        override fun getGeneration() = revision
-        override fun isLoading() = stalled
-        override fun isBridgeReady() = !stalled
-        override fun canGoBack() = false
-        override fun goBack() {}
-        override fun reload() {}
-        override fun navigate(target: String) { location = target; revision++; listener.changed() }
-        override fun setActive(active: Boolean) {}
-        override fun start(target: String) { listener.changed() }
-        override fun close() { closed = true }
-        override fun request(command: JSONObject, reply: EnginePage.Reply) {
-            requests += command
-            if (command.optString("op") == "semester" && holdLabels) { pendingLabels = reply; return }
-            val args = command.optJSONObject("args")
-            val result = when (command.optString("op")) {
-                "login" -> JSONObject().put("status", if (args?.optString("action") == "fill") loginResult else "ready").toString()
-                "read" -> JSONObject().put("status", "ok").put("rows", JSONArray(courseSnapshot(courseText()).rows)).toString()
-                "semester" -> "{\"labels\":[\"2026-2027-1\"]}"
-                else -> "{\"status\":\"wait\"}"
+
+    private fun fakeTransport(captchaRequired: Boolean, rejectPassword: Boolean, failNetwork: Boolean): BitHttpTransport =
+        object : BitHttpTransport {
+            override suspend fun get(url: URI, headers: Map<String, String>, followRedirects: Boolean): BitHttpResponse {
+                if (failNetwork) throw IOException("offline")
+                return when {
+                    url.host == "jxzxehall.bit.edu.cn" && url.rawPath == "/auth-protocol-core/login" ->
+                        BitHttpResponse(302, url, "text/html",
+                            "https://sso.bit.edu.cn/cas/login?service=https%3A%2F%2Fjxzxehall.bit.edu.cn%2Fauth-protocol-core%2Fcallback",
+                            ByteArray(0))
+                    url.host == "sso.bit.edu.cn" && url.rawPath == "/cas/login" ->
+                        BitHttpResponse(200, url, "text/html", null, loginHtml.toByteArray())
+                    url.rawPath.startsWith("/cas/api/protected/user/findCaptchaCount/") -> {
+                        val b64 = Base64.getEncoder().encodeToString(byteArrayOf(9, 8, 7))
+                        val body = if (captchaRequired) """{"code":200,"data":{"captchaInvisible":true,"captchaUrl":"data:image/png;base64,$b64"}}"""
+                        else """{"code":200,"data":{"captchaInvisible":false}}"""
+                        BitHttpResponse(200, url, "application/json", null, body.toByteArray())
+                    }
+                    url.host == "jxzxehall.bit.edu.cn" -> BitHttpResponse(200, url, "text/html", null, "ok".toByteArray())
+                    url.host == "jxzxehallapp.bit.edu.cn" -> BitHttpResponse(200, url, "text/html", null, "ok".toByteArray())
+                    else -> BitHttpResponse(404, url, "text/plain", null, ByteArray(0))
+                }
             }
-            reply.receive(result)
+
+            override suspend fun postForm(url: URI, fields: Map<String, String>, headers: Map<String, String>, followRedirects: Boolean): BitHttpResponse {
+                if (failNetwork) throw IOException("offline")
+                return when {
+                    url.host == "sso.bit.edu.cn" && url.rawPath == "/cas/login" ->
+                        if (rejectPassword) BitHttpResponse(401, url, "text/html", null, """<p id="login-error-msg">用户名或密码错误</p>$loginHtml""".toByteArray())
+                        else BitHttpResponse(302, url, "text/html", "https://jxzxehall.bit.edu.cn/auth-protocol-core/callback?ticket=ST-1", ByteArray(0))
+                    url.host == "jxzxehallapp.bit.edu.cn" && url.rawPath.endsWith("cxxszhxqkb.do") ->
+                        BitHttpResponse(200, url, "application/json", null, scheduleJson.toByteArray())
+                    else -> BitHttpResponse(404, url, "text/plain", null, ByteArray(0))
+                }
+            }
+
+            override suspend fun postRaw(url: URI, body: String, contentType: String, headers: Map<String, String>, followRedirects: Boolean) =
+                BitHttpResponse(200, url, "application/json", null, """{"responsetoken":"t"}""".toByteArray())
+
+            override fun cookieValue(name: String, host: String?): String? = null
+            override fun setCookie(name: String, value: String, domain: String) {}
+            override fun hasValidCookie(domain: String, names: Set<String>): Boolean = false
+            override fun clearCookies() {}
+            override suspend fun isCampusNetwork(): Boolean = true
         }
-    }
 }

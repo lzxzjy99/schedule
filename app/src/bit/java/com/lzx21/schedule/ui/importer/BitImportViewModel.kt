@@ -4,41 +4,41 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lzx21.schedule.domain.importer.BitCourseParser
 import com.lzx21.schedule.domain.importer.CourseImportPlan
-import com.lzx21.schedule.domain.importer.TimetableSnapshot
 import com.lzx21.schedule.domain.importer.SemesterLabels
+import com.lzx21.schedule.domain.importer.TimetableSnapshot
+import com.lzx21.schedule.domain.model.RefreshOutcome
 import com.lzx21.schedule.domain.model.SavedTimetable
+import com.lzx21.schedule.domain.model.Semester
 import com.lzx21.schedule.domain.repository.ImportSaveResult
+import com.lzx21.schedule.domain.repository.SettingsRepository
 import com.lzx21.schedule.domain.repository.TimetableRead
 import com.lzx21.schedule.domain.repository.TimetableRepository
-import com.lzx21.schedule.domain.repository.SettingsRepository
-import com.lzx21.schedule.domain.model.Semester
 import com.lzx21.schedule.domain.time.BitAcademicCalendar
-import com.lzx21.schedule.platform.importer.BitBrowserState
-import com.lzx21.schedule.platform.importer.AutoImportStatus
 import com.lzx21.schedule.platform.importer.CaptureIssue
 import com.lzx21.schedule.platform.importer.CaptureResult
+import com.lzx21.schedule.platform.refresh.PendingSchoolReview
+import com.lzx21.schedule.platform.refresh.SchoolFetch
+import com.lzx21.schedule.platform.refresh.SyncStage
+import java.time.Clock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.CancellationException
-import com.lzx21.schedule.domain.model.RefreshOutcome
-import java.time.Clock
 
 data class ImportConfirmation(val plan: CourseImportPlan, val previous: SavedTimetable?, val reviewedWarnings: Boolean)
 
 data class BitImportUiState(
-    val browser: BitBrowserState = BitBrowserState(),
-    val automation: AutoImportStatus = AutoImportStatus.OPENING,
     val reading: Boolean = false,
     val snapshot: TimetableSnapshot? = null,
     val issue: CaptureIssue? = null,
+    val loginRequired: Boolean = false,
     val plan: CourseImportPlan? = null,
     val existing: SavedTimetable? = null,
     val storageReady: Boolean = false,
@@ -52,9 +52,15 @@ data class BitImportUiState(
     val semester: Semester = BitAcademicCalendar.semester,
 )
 
-class BitImportViewModel(private val repository: TimetableRepository, private val settings: SettingsRepository,
+class BitImportViewModel(
+    private val repository: TimetableRepository,
+    private val settings: SettingsRepository,
     private val parsingDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val clock: Clock = Clock.systemUTC()) : ViewModel() {
+    private val clock: Clock = Clock.systemUTC(),
+    private val fetchDirect: (suspend ((SyncStage) -> Unit) -> SchoolFetch)? = null,
+    initialReview: PendingSchoolReview? = null,
+    private val onSavedClearReview: () -> Unit = {},
+) : ViewModel() {
     private val mutableState = MutableStateFlow(BitImportUiState())
     val state = mutableState.asStateFlow()
     private var parserJob: Job? = null
@@ -62,33 +68,46 @@ class BitImportViewModel(private val repository: TimetableRepository, private va
     init {
         viewModelScope.launch {
             combine(repository.state, settings.state) { read, config -> read to config }
-                .catch { mutableState.update { it.copy(storageReady = false) } }.collect { (read, config) ->
-                mutableState.update { it.copy(storageReady = read is TimetableRead.Ready,
-                    existing = (read as? TimetableRead.Ready)?.value?.takeIf { saved -> saved.semester == config.semester }, semester = config.semester) }
-            }
+                .catch { mutableState.update { it.copy(storageReady = false) } }
+                .collect { (read, config) ->
+                    mutableState.update {
+                        it.copy(
+                            storageReady = read is TimetableRead.Ready,
+                            existing = (read as? TimetableRead.Ready)?.value?.takeIf { saved -> saved.semester == config.semester },
+                            semester = config.semester,
+                        )
+                    }
+                }
+        }
+        if (initialReview != null) {
+            onCapture(CaptureResult.Success(initialReview.plan.snapshot, initialReview.semesterLabels, initialReview.plan))
         }
     }
 
-    fun onPageChanged(page: BitBrowserState) {
+    fun fetchNow() {
+        val loader = fetchDirect ?: return
+        if (state.value.reading || state.value.saving) return
+        parserJob?.cancel()
         mutableState.update {
-            it.copy(browser = page, reading = if (page.loading) false else it.reading,
-                issue = if (page.loading) null else it.issue)
+            it.copy(reading = true, issue = null, loginRequired = false, saveResult = null)
+        }
+        parserJob = viewModelScope.launch {
+            when (val result = loader {}) {
+                is SchoolFetch.Captured -> {
+                    onCapture(CaptureResult.Success(result.snapshot, result.semesterLabels, result.plan))
+                }
+                SchoolFetch.LoginRequired -> {
+                    mutableState.update { it.copy(reading = false, loginRequired = true) }
+                }
+                SchoolFetch.Failed -> {
+                    mutableState.update { it.copy(reading = false, issue = CaptureIssue.WEB_ERROR) }
+                }
+            }
         }
     }
 
     fun onIssue(issue: CaptureIssue) {
         mutableState.update { it.copy(reading = false, issue = issue) }
-    }
-
-    fun onAutomationChanged(status: AutoImportStatus) {
-        mutableState.update { it.copy(automation = status) }
-    }
-
-    fun beginRead(): Boolean {
-        val current = state.value
-        if (current.reading || !current.browser.canRead || current.browser.loading) return false
-        mutableState.update { it.copy(reading = true, issue = null) }
-        return true
     }
 
     fun onCapture(result: CaptureResult) {
@@ -98,37 +117,68 @@ class BitImportViewModel(private val repository: TimetableRepository, private va
         }
         result as CaptureResult.Success
         parserJob?.cancel()
-        val semester = state.value.semester
+        val semester = result.prebuiltPlan?.semester ?: state.value.semester
         val found = result.semesterLabels?.let(SemesterLabels::extract)
         val expected = SemesterLabels.extract(listOf(semester.name))
-        mutableState.update { it.copy(reading = true, snapshot = result.snapshot, plan = null,
-            reviewedWarnings = false, saveResult = null, issue = null, confirmation = null,
-            semesterMismatch = !found.isNullOrEmpty() && found != expected,
-            semesterUnverified = result.semesterLabels != null && found.isNullOrEmpty()) }
-        parserJob = viewModelScope.launch {
-            val plan = withContext(parsingDispatcher) { BitCourseParser.parse(result.snapshot, semester) }
-            mutableState.update { it.copy(reading = false, plan = plan) }
+        val prebuilt = result.prebuiltPlan
+        mutableState.update {
+            it.copy(
+                reading = prebuilt == null,
+                snapshot = result.snapshot,
+                plan = prebuilt,
+                loginRequired = false,
+                reviewedWarnings = false,
+                saveResult = null,
+                issue = null,
+                confirmation = null,
+                semesterMismatch = !found.isNullOrEmpty() && found != expected,
+                semesterUnverified = result.semesterLabels != null && found.isNullOrEmpty(),
+            )
+        }
+        if (prebuilt == null) {
+            parserJob = viewModelScope.launch {
+                val plan = withContext(parsingDispatcher) { BitCourseParser.parse(result.snapshot, semester) }
+                mutableState.update { it.copy(reading = false, plan = plan) }
+            }
         }
     }
 
     fun returnToPage() {
         if (state.value.saving) return
         parserJob?.cancel()
-        mutableState.update { it.copy(snapshot = null, plan = null, reading = false, issue = null,
-            confirmation = null, saveResult = null, reviewedWarnings = false, semesterMismatch = false, semesterUnverified = false) }
+        mutableState.update {
+            it.copy(
+                snapshot = null,
+                plan = null,
+                reading = false,
+                issue = null,
+                loginRequired = false,
+                confirmation = null,
+                saveResult = null,
+                reviewedWarnings = false,
+                semesterMismatch = false,
+                semesterUnverified = false,
+            )
+        }
     }
 
-    fun reviewWarnings(value: Boolean) { mutableState.update { it.copy(reviewedWarnings = value) } }
+    fun reviewWarnings(value: Boolean) {
+        mutableState.update { it.copy(reviewedWarnings = value) }
+    }
 
     fun requestSave() {
         val current = state.value
         val plan = current.plan ?: return
         if (current.saving || !current.storageReady || !plan.isValidForSave() || current.semesterMismatch) return
         if ((current.semesterUnverified || plan.unresolved.isNotEmpty() || plan.conflicts.isNotEmpty()) && !current.reviewedWarnings) return
-        mutableState.update { it.copy(confirmation = ImportConfirmation(plan, current.existing, current.reviewedWarnings), saveResult = null) }
+        mutableState.update {
+            it.copy(confirmation = ImportConfirmation(plan, current.existing, current.reviewedWarnings), saveResult = null)
+        }
     }
 
-    fun dismissConfirmation() { if (!state.value.saving) mutableState.update { it.copy(confirmation = null) } }
+    fun dismissConfirmation() {
+        if (!state.value.saving) mutableState.update { it.copy(confirmation = null) }
+    }
 
     fun confirmSave() {
         val current = state.value
@@ -138,14 +188,26 @@ class BitImportViewModel(private val repository: TimetableRepository, private va
         viewModelScope.launch {
             val result = repository.replaceSchoolImport(confirmation.plan, confirmation.previous?.revision, confirmation.reviewedWarnings)
             if (result == ImportSaveResult.SAVED) {
+                onSavedClearReview()
                 try {
                     val config = settings.current()
-                    if (config.semester == confirmation.plan.semester) settings.recordRefresh(config, RefreshOutcome.UPDATED, clock.millis())
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { /* Saving courses already succeeded; status must not turn that into a failure. */ }
+                    if (config.semester == confirmation.plan.semester) {
+                        settings.recordRefresh(config, RefreshOutcome.UPDATED, clock.millis())
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    /* Saving courses already succeeded; status must not turn that into a failure. */
+                }
             }
-            mutableState.update { it.copy(saving = false, saved = result == ImportSaveResult.SAVED,
-                confirmation = null, saveResult = result) }
+            mutableState.update {
+                it.copy(
+                    saving = false,
+                    saved = result == ImportSaveResult.SAVED,
+                    confirmation = null,
+                    saveResult = result,
+                )
+            }
         }
     }
 }

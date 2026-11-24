@@ -12,23 +12,21 @@
 
 [天王老子](docs/TJU-LITE.md)支持读取本科主修课表、管理单次或重复日程、跟踪截止待办，并从微信、QQ、钉钉的新文字通知筛选事项。收件箱支持核对后加入、可选自动加入、粘贴与安卓文字分享。[下载 0.4.0 APK](dist/天王老子-0.4.0.apk)。
 
+## 1.8.0 纯 HTTP 校方同步（移除 GeckoView）
+
+参照 BIT101（`BIT-Login` / `BIT101-Android`）公开协议说明，以原生 `HttpURLConnection` + `CookieManager` 重新实现北理工 SSO 密码登录、校园网直连 / WebVPN 自动路由、图形验证码与短信二次验证交互，以及教务系统 `jxzxehallapp`（`wdkbby` / `cxxszhxqkb.do`）JSON 课表直取，彻底移除 `:school-browser`（Firefox GeckoView 内核）。安装包从 1.7.0 的约 195.8 MB 缩减至 **1.91 MB**（1,908,155 字节），沿用原签名与 Keystore 加密凭据。
+
 ## 1.7.0 日程与自动收件箱
 
 参照天大版接入相同的日程和通知功能，保留轻课名称与北理工同步。首页“日程”查看今天/本周，“收件箱”接收微信、QQ、钉钉的新文字通知。来源、云端识别和明确事项自动加入均由用户开启；默认核对后保存。粘贴和安卓文字分享可补录漏识别信息，原有日程可继续修改。详见[功能说明与验证边界](docs/features/BIT-MESSAGE-INBOX.md)。
 
 ## 当前状态
 
-2026-11-17已配置真实Android16模拟器，用户在其中完成学校登录；已实际读取、保存课表并显示成功提示，随后在已有会话下后台再次同步也成功。1.5.1修复后台图像格式闪退、扩展通信权限遗漏，以及导航超时后晚到课表页不能自动恢复读取的问题。实测记录见[模拟器诊断](docs/EMULATOR-DEBUGGING.md)，vivo覆盖安装仍待确认。
+当前更新为 **1.8.0（versionCode 27，arm64）**：移除 GeckoView 独立浏览器内核，改用纯 HTTP 协议直连北理工统一身份认证（`sso.bit.edu.cn`）、WebVPN（`webvpn.bit.edu.cn`）与本科教务课表接口（`jxzxehallapp.bit.edu.cn`），原生 Compose 界面承接账号登录、路由选择（自动 / 校园网 / WebVPN）、图形验证码刷新与短信二次验证。安装包约 **1.91 MB**，大幅降低存储与内存占用。原有已保存登录信息继续沿用本机 Keystore 加密存储。真机实号登录、图形验证码、短信二次验证与 WebVPN 链路需在手机上实测验收。
 
-当前更新为 **1.7.0（versionCode 26，arm64）**：将校方浏览环境从Android WebView替换为自带的Firefox GeckoView内核，支持已保存登录信息的后台单次登录与自动取课表，首页和设置显示阶段百分比。需要验证码或人工处理时才显示校方页面。安装包约204 MB，内存占用也会增加，用户已选择优先自动同步。
-
-2026-11-16已在真实桌面浏览器验证校方原页登录、门户打开课表及现有生产读取/解析：主表11门课程、28条排课，0条未识别/冲突。1.4.0曾接入该交互方向；用户反馈手机仍白屏，1.5.0改用独立内核，仍需手机完成覆盖安装和实际同步验收；见[真实网页登录验证](docs/research/BROWSER-VALIDATION-2026-11-16.md)。
+[下载1.8.0](dist/Qingke-1.8.0.apk) · [明色预览](docs/previews/1.3.0/home-light.png) · [暗色预览](docs/previews/1.3.0/home-dark.png) · [变化与验收表](docs/design/FORMAL-POLISH-1.3.md)。预览为实际Compose界面渲染，使用虚构数据。
 
 界面沿用纸白／墨蓝明暗主题和58dp左轴，保留七天、17个时段一屏显示及横线两侧的上下课时间。
-
-登录仍由学校官方页面处理加密、风控和提交；应用只填充原表单并点击原按钮，不恢复自实现SourceID协议。尚未设置自动登录时，需在手机“自动登录设置”记住账号密码，使用新的本机Keystore加密存储，不读取旧密码。验证码在校方页面完成，失败可重试，旧课表保留。技术取舍、来源与验证边界见[独立内核记录](docs/research/BROWSER-ENGINE-2026-11-17.md)。
-
-[下载1.7.0](dist/Qingke-1.7.0.apk) · [明色预览](docs/previews/1.3.0/home-light.png) · [暗色预览](docs/previews/1.3.0/home-dark.png) · [变化与验收表](docs/design/FORMAL-POLISH-1.3.md)。预览为实际Compose界面渲染，使用虚构数据。
 
 设置中可导入本地音频作为上课和日程铃声，支持MP3、WAV、M4A、AAC、OGG、FLAC等系统可播放格式（最大50 MB）。导入后自动保存，保留私有副本，原文件删除不影响；可恢复默认铃声，复用“立即试响”试听。自定义音频读取/解码失败时回退默认铃声。沿用正式签名；schema 6为识别记录新增表，保留已有数据。
 
@@ -74,13 +72,13 @@
 
 ## 手机试用
 
-1. 下载[轻课1.7.0](dist/Qingke-1.7.0.apk)覆盖安装，不卸载或清除数据；本包为arm64，适用于当前vivo手机。
-2. 点“同步课表”，已有1.5.0登录设置可直接沿用，尚未设置时按提示在“自动登录设置”保存账号密码，或选择“仅在网页登录”。验证码出现时在校方页面完成。
-3. 登录完成后自动读取并保存，成功提示后返回。再次同步应在已有会话下隐式完成；会话过期时使用本次新记住的信息尝试后台登录。
-4. 观察阶段百分比：不会按时间虚增，保存完成才100%。人工处理、失败或取消时不伪装成完成，原课表保留。
-5. 核对原有课程、日程、设置和铃声，再核对通知。模拟器不能完全复现vivo图形驱动及后台行为，手机覆盖安装仍需验收。
+1. 下载[轻课1.8.0](dist/Qingke-1.8.0.apk)覆盖安装，不卸载或清除数据；本包为arm64，适用于当前手机。
+2. 点“同步课表”，已有登录设置可直接沿用，尚未设置时可在登录页输入学号密码（可勾选记住登录）并选择路线（自动 / 校园网 / WebVPN）。需要图形验证码或短信二次验证时会在原生界面提示完成。
+3. 登录完成后自动通过教务 JSON 接口读取并保存，成功提示后返回。再次同步会优先复用内存会话；会话过期时自动使用本机保存的凭据尝试一次后台登录。
+4. 观察阶段百分比：不会按时间虚增，保存完成才100%。人工验证、失败或取消时不伪装成完成，原课表保留。
+5. 核对原有课程、日程、设置和铃声，再核对通知。
 
-若失败，请反馈所处页面和百分比，无需发送密码。系统浏览器的Cookie不会复制到应用内核；主课表仍不含未排课程与调课侧栏。
+若失败，请反馈提示信息与当前网络环境（校园网 / 外网 WebVPN），无需发送密码。未排时间/教室的课程会在待核对项中保留提示。
 
 ## 第一版计划功能
 
@@ -103,10 +101,10 @@
 - ViewModel、StateFlow：界面状态。
 - Room 2.8.3、KSP 2.3.6：本地课程和排课存储、事务替换及导出数据库结构。
 - java.time：日期、教学周、时间区间和提醒时刻计算。
-- GeckoView：独立校方浏览环境、后台离屏布局、受限内置扩展与原表单登录；独立Java模块隔离引擎。
+- 纯 HTTP 校方客户端：`HttpURLConnection` + `CookieManager` + JDK `javax.crypto`/`java.security`，仅允许访问 `*.bit.edu.cn` HTTPS 域名，实现北理工 SSO、WebVPN 与 `jxzxehallapp` JSON 课表直取。
 - JobScheduler：联网条件下的周期课表检查，登录及异常结果在应用中展示；不保证精确执行时刻。
 - AlarmManager、前台音频服务与系统通知：课程和个人日程持续响铃。
-- 手动构造依赖；app承载业务，school-browser只适配浏览引擎。
+- 手动构造依赖；`:core` 承载共享域模型、存储、提醒与界面组件，`:app` 与 `:tju-app` 分别适配北理工与天大。
 
 模块边界、数据模型和验证计划见 [架构说明](ARCHITECTURE.md)。
 
@@ -114,7 +112,7 @@
 
 在 Android Studio 选择 **Open**，打开 `C:\Users\lzx21\Documents\schedule`，等待 Gradle 同步。工程本机的 `local.properties` 已指向 `C:\Users\lzx21\Documents\schedule\android-sdk`；该文件不纳入版本控制，换电脑或移动 SDK 后需重新配置。
 
-构建使用 Studio 自带 JBR 25。若 IDE 的 Gradle JDK 选项不是该运行时，在 Settings → Build, Execution, Deployment → Build Tools → Gradle 中选择 `C:\Program Files\Android\Android Studio\jbr`。工程锁定Gradle9.3.1、AGP9.1.0、内置Kotlin/Compose编译器2.2.10；最低Android8.0，兼容版编译API37.2、目标API36。官方Gecko制品要求37.2；AGP仍会显示其已验证上限36.1的提示。
+构建使用 Studio 自带 JBR 25。若 IDE 的 Gradle JDK 选项不是该运行时，在 Settings → Build, Execution, Deployment → Build Tools → Gradle 中选择 `C:\Program Files\Android\Android Studio\jbr`。工程锁定 Gradle 9.3.1、AGP 9.1.0、内置 Kotlin/Compose 编译器 2.2.10；最低 Android 8.0，编译与目标均为 API 36。
 
 PowerShell 命令行构建方法（在项目根目录执行，环境变量只影响当前会话）：
 

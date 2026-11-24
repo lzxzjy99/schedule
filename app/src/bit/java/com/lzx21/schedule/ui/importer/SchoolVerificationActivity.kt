@@ -1,195 +1,324 @@
 package com.lzx21.schedule.ui.importer
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.lifecycleScope
-import com.lzx21.schedule.core.R
 import com.lzx21.schedule.ScheduleApplication
-import com.lzx21.schedule.domain.login.*
+import com.lzx21.schedule.core.R
 import com.lzx21.schedule.domain.model.RefreshOutcome
-import com.lzx21.schedule.platform.importer.*
+import com.lzx21.schedule.platform.bit.BitRoute
 import com.lzx21.schedule.ui.common.showSyncSuccess
+import com.lzx21.schedule.ui.common.syncStageText
 import com.lzx21.schedule.ui.theme.ScheduleTheme
-import kotlinx.coroutines.*
-import kotlin.coroutines.resume
 
-/** Authentication stays entirely in the official page; only approved timetable replies leave the engine. */
+/** Native pure-HTTP BIT CAS + WebVPN login and verification flow (no embedded browser engine). */
 class SchoolVerificationActivity : ComponentActivity() {
-    private lateinit var model: SchoolVerificationViewModel
-    private lateinit var session: BitWebSession
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as ScheduleApplication).container
-        model = ViewModelProvider(this, viewModelFactory {
-            initializer { SchoolVerificationViewModel(container.settings, container.credentials, container.refresher) }
+        val model = ViewModelProvider(this, viewModelFactory {
+            initializer {
+                SchoolVerificationViewModel(
+                    container.settings,
+                    container.credentials,
+                    container.refresher,
+                    container.bitClient,
+                )
+            }
         })[SchoolVerificationViewModel::class.java]
-        setContent {
-            ScheduleTheme {
-                LaunchedEffect(model.initializationFailed) {
-                    if (model.initializationFailed) {
-                        Toast.makeText(this@SchoolVerificationActivity, R.string.verify_failed, Toast.LENGTH_LONG).show()
-                        finish()
-                    }
-                }
-                LaunchedEffect(model.result) {
-                    if (model.result in setOf(RefreshOutcome.UPDATED, RefreshOutcome.UNCHANGED)) {
-                        showSyncSuccess(model.result)
-                        finish()
-                    }
-                }
-                if (model.ready) VerificationPage()
-            }
-        }
-    }
-
-    private fun onCapture(capture: CaptureResult) {
-        if (capture !is CaptureResult.Success || capture.semesterLabels != null) {
-            model.saveCapture(capture)
-            return
-        }
-        // Compatibility for captures that predate generation-bound labels. The browser stays in the UI.
-        lifecycleScope.launch {
-            val labels = withTimeoutOrNull(6_000) {
-                suspendCancellableCoroutine<List<String>?> { continuation ->
-                    session.readSemesterLabels { if (continuation.isActive) continuation.resume(it) }
-                }
-            }
-            model.saveCapture(if (labels == null) CaptureResult.Failure(CaptureIssue.TIMEOUT)
-                else CaptureResult.Success(capture.snapshot, labels))
-        }
+        setContent { ScheduleTheme { Screen(model) } }
     }
 
     @Composable
-    private fun VerificationPage() {
-        var browser by remember { mutableStateOf(BitBrowserState()) }
-        var automation by remember { mutableStateOf(AutoImportStatus.OPENING) }
-        var loginDialog by rememberSaveable { mutableStateOf(false) }
-        var captchaNotice by rememberSaveable { mutableStateOf(false) }
-        var loginBusy by remember { mutableStateOf(false) }
-        var loginError by remember { mutableStateOf(false) }
-        val saving = model.saving
-        val result = model.result
-        val issue = model.issue
-        val progress = model.progress
-        val hasSavedLogin = model.hasSavedLogin
-        val savedLoginUnavailable = model.savedLoginUnavailable
-        session = remember {
-            BitWebSession(onPageChanged = { browser = it; model.onPageChanged(it) },
-                onIssue = { model.issue = it },
-                onLoginChanged = {
-                    if (it == SchoolLoginState.CAPTCHA) captchaNotice = true
-                    if (it == SchoolLoginState.REQUIRED && !model.hasSavedLogin && !model.offeredLogin) {
-                        model.offeredLogin = true
-                        loginDialog = true
-                    }
-                }, onAutomationChanged = { automation = it }, onAutomaticCapture = ::onCapture)
+    private fun Screen(model: SchoolVerificationViewModel) {
+        var account by rememberSaveable { mutableStateOf("") }
+        var password by remember { mutableStateOf("") }
+        var rememberLogin by rememberSaveable { mutableStateOf(true) }
+        var captchaCode by rememberSaveable { mutableStateOf("") }
+        var smsCode by rememberSaveable { mutableStateOf("") }
+        var trustDevice by rememberSaveable { mutableStateOf(true) }
+
+        LaunchedEffect(model.ready, model.savedAccount) {
+            if (model.ready && account.isEmpty() && model.savedAccount.isNotEmpty()) {
+                account = model.savedAccount
+            }
         }
-        BackHandler { if (!saving && !loginDialog) finish() }
-        if (loginDialog) RememberSchoolLoginDialog(loginBusy, loginError, onSave = { value ->
-            loginBusy = true; loginError = false
-            lifecycleScope.launch {
-                try {
-                    if ((application as ScheduleApplication).container.credentials.save(value)) {
-                        model.hasSavedLogin = true; model.savedLoginUnavailable = false; loginDialog = false; session.setCredentials(value)
-                    } else loginError = true
-                } finally { loginBusy = false }
+        LaunchedEffect(model.initializationFailed) {
+            if (model.initializationFailed) {
+                Toast.makeText(this@SchoolVerificationActivity, R.string.verify_failed, Toast.LENGTH_LONG).show()
+                finish()
             }
-        }, onDismiss = { loginDialog = false })
-        if (captchaNotice) AlertDialog(onDismissRequest = { captchaNotice = false },
-            title = { Text(stringResource(R.string.browser_captcha_title)) },
-            text = { Text(stringResource(R.string.browser_captcha_message)) },
-            confirmButton = { TextButton(onClick = { captchaNotice = false }) { Text(stringResource(R.string.browser_captcha_continue)) } })
-        DisposableEffect(session, saving, result) {
-            fun updateActive() {
-                session.setAutomationActive(!model.saving && model.result == null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-            }
-            val observer = LifecycleEventObserver { _, _ -> updateActive() }
-            lifecycle.addObserver(observer)
-            updateActive()
-            onDispose { lifecycle.removeObserver(observer); session.setAutomationActive(false) }
         }
-        Scaffold(topBar = {
-            Column(Modifier.statusBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = ::finish, enabled = !saving) { Text(stringResource(R.string.import_close)) }
-                    Text(stringResource(R.string.verify_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = {
-                        model.retry(); session.reload()
-                    }, enabled = !saving) { Text(stringResource(R.string.import_reload)) }
+        LaunchedEffect(model.result) {
+            when (val outcome = model.result) {
+                RefreshOutcome.UPDATED, RefreshOutcome.UNCHANGED -> {
+                    showSyncSuccess(outcome)
+                    finish()
                 }
-                Text(browser.host ?: stringResource(R.string.import_school_page),
-                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
-                if (browser.loading || saving) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
+                RefreshOutcome.REVIEW_REQUIRED -> {
+                    startActivity(Intent(this@SchoolVerificationActivity, BitImportActivity::class.java))
+                    finish()
+                }
+                else -> Unit
             }
-        }, bottomBar = {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp)) {
-                val message = when {
-                    saving -> R.string.verify_saving
-                    result == RefreshOutcome.REVIEW_REQUIRED -> R.string.verify_review
-                    result == RefreshOutcome.FAILED -> R.string.verify_failed
-                    issue != null -> issueText(issue)
-                    browser.isLoginPage -> R.string.verify_login
-                    browser.host == "jxzxehall.bit.edu.cn" && automation != AutoImportStatus.FAILED -> R.string.verify_portal
-                    else -> automationText(automation)
-                }
-                Text("${progress.percent}% · ${stringResource(message)}", style = MaterialTheme.typography.bodyMedium)
-                LinearProgressIndicator(progress = { progress.percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                if (!saving && browser.isLoginPage) {
-                    if (savedLoginUnavailable) {
+        }
+
+        val inChallenge = model.captchaImage != null || model.smsMaskedPhone != null
+        BackHandler {
+            if (model.busy) return@BackHandler
+            if (inChallenge) {
+                captchaCode = ""
+                smsCode = ""
+                model.cancelChallenge()
+            } else {
+                finish()
+            }
+        }
+
+        Scaffold(
+            topBar = {
+                Column(Modifier.statusBarsPadding()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = ::finish, enabled = !model.busy) {
+                            Text(stringResource(R.string.import_close))
+                        }
                         Text(
-                            stringResource(R.string.browser_login_unavailable),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            stringResource(R.string.verify_title),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    Row {
-                        if (hasSavedLogin) TextButton(onClick = { lifecycleScope.launch {
-                            val saved = (application as ScheduleApplication).container.credentials.load() as? CredentialsRead.Saved
-                            session.setCredentials(saved?.credentials)
-                        } }) { Text(stringResource(R.string.browser_login_use_saved)) }
-                        TextButton(onClick = { loginError = false; loginDialog = true }) { Text(stringResource(R.string.browser_login_title)) }
-                        if (hasSavedLogin || savedLoginUnavailable) TextButton(onClick = { lifecycleScope.launch {
-                            if ((application as ScheduleApplication).container.credentials.clear()) {
-                                model.hasSavedLogin = false; model.savedLoginUnavailable = false; session.setCredentials(null)
+                    model.expected?.let { config ->
+                        Text(
+                            "${config.semester.name} · 教学中心直连同步",
+                            Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
+                }
+            },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when {
+                    model.captchaImage != null -> {
+                        val imageBytes = model.captchaImage!!
+                        val bitmap = remember(imageBytes) {
+                            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)?.asImageBitmap()
+                        }
+                        Text(stringResource(R.string.browser_captcha_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "请输入下方学校统一认证图形验证码后继续读取课表。",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = "学校图形验证码",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().height(72.dp),
+                            )
+                        }
+                        OutlinedTextField(
+                            value = captchaCode,
+                            onValueChange = { captchaCode = it.take(12) },
+                            label = { Text("图形验证码") },
+                            singleLine = true,
+                            enabled = !model.busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { model.submitCaptcha(captchaCode) },
+                                enabled = !model.busy && captchaCode.isNotBlank(),
+                                modifier = Modifier.weight(1f),
+                            ) { Text("提交并同步") }
+                            OutlinedButton(
+                                onClick = { captchaCode = ""; model.refreshCaptcha() },
+                                enabled = !model.busy,
+                            ) { Text("换一张") }
+                        }
+                        TextButton(
+                            onClick = { captchaCode = ""; model.cancelChallenge() },
+                            enabled = !model.busy,
+                        ) { Text("返回修改账号密码") }
+                    }
+
+                    model.smsMaskedPhone != null -> {
+                        Text("短信二次验证", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "学校统一认证已向 ${model.smsMaskedPhone} 发送短信验证码，请输入后继续同步课表。",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        OutlinedTextField(
+                            value = smsCode,
+                            onValueChange = { smsCode = it.filter(Char::isDigit).take(8) },
+                            label = { Text("短信验证码") },
+                            singleLine = true,
+                            enabled = !model.busy,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = trustDevice,
+                                onCheckedChange = { trustDevice = it },
+                                enabled = !model.busy,
+                            )
+                            Text("信任此设备（减少后续短信验证）", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Button(
+                            onClick = { model.submitSmsCode(smsCode, trustDevice) },
+                            enabled = !model.busy && smsCode.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("验证并读取课表") }
+                        TextButton(
+                            onClick = { smsCode = ""; model.cancelChallenge() },
+                            enabled = !model.busy,
+                        ) { Text("返回修改账号密码") }
+                    }
+
+                    else -> {
+                        Text(
+                            "直接通过北理工统一身份认证与教学中心接口读取课表，无需内置浏览器，账号密码仅在本机加密保存。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text("网络线路", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                BitRoute.AUTO to "自动",
+                                BitRoute.CAMPUS to "校园网",
+                                BitRoute.WEBVPN to "校外 WebVPN",
+                            ).forEach { (value, label) ->
+                                FilterChip(
+                                    selected = model.route == value,
+                                    onClick = { model.route = value },
+                                    enabled = !model.busy,
+                                    label = { Text(label) },
+                                )
                             }
-                        } }) { Text(stringResource(R.string.browser_login_forget)) }
+                        }
+                        if (model.savedLoginUnavailable) {
+                            Text(
+                                stringResource(R.string.browser_login_unavailable),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        if (model.hasSavedLogin) {
+                            ElevatedCard(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("已保存学号：${model.savedAccount}", style = MaterialTheme.typography.titleSmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = model::loginWithSaved,
+                                            enabled = model.ready && !model.busy,
+                                        ) { Text(stringResource(R.string.browser_login_use_saved)) }
+                                        TextButton(
+                                            onClick = model::forgetSavedLogin,
+                                            enabled = !model.busy,
+                                        ) { Text(stringResource(R.string.browser_login_forget)) }
+                                    }
+                                }
+                            }
+                        } else if (model.savedLoginUnavailable) {
+                            TextButton(
+                                onClick = model::forgetSavedLogin,
+                                enabled = !model.busy,
+                            ) { Text(stringResource(R.string.browser_login_forget)) }
+                        }
+
+                        OutlinedTextField(
+                            value = account,
+                            onValueChange = { account = it },
+                            label = { Text(stringResource(R.string.browser_login_account)) },
+                            singleLine = true,
+                            enabled = model.ready && !model.busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text(stringResource(R.string.browser_login_password)) },
+                            singleLine = true,
+                            enabled = model.ready && !model.busy,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = rememberLogin,
+                                onCheckedChange = { rememberLogin = it },
+                                enabled = !model.busy,
+                            )
+                            Text("加密保存账号密码，用于后台自动同步", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Button(
+                            onClick = { model.loginWithInput(account, password, rememberLogin) },
+                            enabled = model.ready && !model.busy && account.isNotBlank() && password.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("登录并同步课表") }
                     }
                 }
-                if (result == RefreshOutcome.REVIEW_REQUIRED) {
-                    TextButton(onClick = {
-                        startActivity(Intent(this@SchoolVerificationActivity, BitImportActivity::class.java)); finish()
-                    }) { Text(stringResource(R.string.verify_review_button)) }
-                } else if (!saving && (issue != null || result == RefreshOutcome.FAILED ||
-                        automation in setOf(AutoImportStatus.FAILED, AutoImportStatus.STOPPED))) {
-                    TextButton(onClick = { model.retry(); session.reload() }) {
-                        Text(stringResource(R.string.import_auto_retry))
+
+                model.progress.stage?.let { stage ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "${model.progress.percent}% · ${syncStageText(stage)}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        LinearProgressIndicator(
+                            progress = { model.progress.percent / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
+                }
+                model.errorMessage?.let { message ->
+                    Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
             }
-        }) { padding ->
-            AndroidView(factory = { session.create(it) }, onRelease = session::release,
-                modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding())
         }
     }
 }

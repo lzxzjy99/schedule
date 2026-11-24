@@ -1,26 +1,44 @@
 package com.lzx21.schedule.platform.refresh
 
 import com.lzx21.schedule.domain.importer.*
+import com.lzx21.schedule.domain.model.AppSettings
 import com.lzx21.schedule.domain.model.RefreshOutcome
 import com.lzx21.schedule.domain.repository.*
 import java.time.Clock
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import com.lzx21.schedule.domain.model.AppSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
 
-class TimetableRefresher(private val settings: SettingsRepository, private val timetables: TimetableRepository,
-    private val fetch: suspend ((SyncStage) -> Unit) -> SchoolFetch, private val clock: Clock = Clock.systemUTC()) {
+data class PendingSchoolReview(
+    val plan: CourseImportPlan,
+    val semesterLabels: List<String>,
+)
+
+class TimetableRefresher(
+    private val settings: SettingsRepository,
+    private val timetables: TimetableRepository,
+    private val fetch: suspend ((SyncStage) -> Unit) -> SchoolFetch,
+    private val clock: Clock = Clock.systemUTC(),
+) {
     private val gate = Mutex()
     private val mutableProgress = MutableStateFlow(SyncProgress())
     val progress = mutableProgress.asStateFlow()
+    private val mutableReview = MutableStateFlow<PendingSchoolReview?>(null)
+    val pendingReview = mutableReview.asStateFlow()
     private var running: Job? = null
+
     fun cancel() { running?.cancel() }
     suspend fun cancelAndJoin() { running?.cancelAndJoin() }
-    suspend fun run(periodic: Boolean = false, automatic: Boolean = false,
-        captured: SchoolFetch.Captured? = null, expectedSettings: AppSettings? = null): RefreshOutcome? = coroutineScope {
+    fun clearPendingReview() { mutableReview.value = null }
+
+    suspend fun run(
+        periodic: Boolean = false,
+        automatic: Boolean = false,
+        captured: SchoolFetch.Captured? = null,
+        expectedSettings: AppSettings? = null,
+    ): RefreshOutcome? = coroutineScope {
         if (!gate.tryLock()) return@coroutineScope null
         running = coroutineContext[Job]
         try {
@@ -40,23 +58,40 @@ class TimetableRefresher(private val settings: SettingsRepository, private val t
                     SchoolFetch.Failed -> RefreshOutcome.FAILED
                     is SchoolFetch.Captured -> {
                         mutableProgress.value = mutableProgress.value.advance(SyncStage.SAVING)
-                        val plan = withContext(Dispatchers.Default) { BitCourseParser.parse(result.snapshot, config.semester) }
+                        val plan = result.plan ?: withContext(Dispatchers.Default) {
+                            BitCourseParser.parse(result.snapshot, config.semester)
+                        }
                         val read = timetables.state.first { it !is TimetableRead.Loading }
                         if (read !is TimetableRead.Ready || settings.current() != config) RefreshOutcome.FAILED
                         else when (RefreshPolicy.decide(read.value, plan)) {
-                            RefreshDecision.REVIEW -> RefreshOutcome.REVIEW_REQUIRED
-                            RefreshDecision.UNCHANGED -> RefreshOutcome.UNCHANGED
-                            RefreshDecision.APPLY -> if (!SemesterLabels.matches(result.semesterLabels, config)) RefreshOutcome.REVIEW_REQUIRED
-                                else when (timetables.replaceSchoolImport(plan, read.value?.revision, false)) {
-                                ImportSaveResult.SAVED -> RefreshOutcome.UPDATED
+                            RefreshDecision.REVIEW -> {
+                                mutableReview.value = PendingSchoolReview(plan, result.semesterLabels)
+                                RefreshOutcome.REVIEW_REQUIRED
+                            }
+                            RefreshDecision.UNCHANGED -> {
+                                mutableReview.value = null
+                                RefreshOutcome.UNCHANGED
+                            }
+                            RefreshDecision.APPLY -> if (!SemesterLabels.matches(result.semesterLabels, config)) {
+                                mutableReview.value = PendingSchoolReview(plan, result.semesterLabels)
+                                RefreshOutcome.REVIEW_REQUIRED
+                            } else when (timetables.replaceSchoolImport(plan, read.value?.revision, false)) {
+                                ImportSaveResult.SAVED -> {
+                                    mutableReview.value = null
+                                    RefreshOutcome.UPDATED
+                                }
                                 ImportSaveResult.FAILED -> RefreshOutcome.FAILED
-                                else -> RefreshOutcome.REVIEW_REQUIRED
+                                else -> {
+                                    mutableReview.value = PendingSchoolReview(plan, result.semesterLabels)
+                                    RefreshOutcome.REVIEW_REQUIRED
+                                }
                             }
                         }
                     }
                 }
                 mutableProgress.value = mutableProgress.value.copy(failedAt = mutableProgress.value.stage.takeIf {
-                    outcome == RefreshOutcome.FAILED || outcome == RefreshOutcome.LOGIN_REQUIRED })
+                    outcome == RefreshOutcome.FAILED || outcome == RefreshOutcome.LOGIN_REQUIRED
+                })
                 if (!settings.recordRefresh(config, outcome, clock.millis())) null
                 else {
                     if (outcome in setOf(RefreshOutcome.UPDATED, RefreshOutcome.UNCHANGED))

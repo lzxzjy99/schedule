@@ -8,8 +8,7 @@ val emulatorBuild = providers.gradleProperty("qingkeEmulator").map { it.toBoolea
 
 android {
     namespace = "com.lzx21.schedule"
-    compileSdk = 37
-    compileSdkMinor = 2
+    compileSdk = 36
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
@@ -17,8 +16,8 @@ android {
         minSdk = 26
         targetSdk = 36
         ndk { abiFilters += if (emulatorBuild.get()) "x86_64" else "arm64-v8a" }
-        versionCode = 26
-        versionName = "1.7.0"
+        versionCode = 27
+        versionName = "1.8.0"
     }
 
     buildTypes {
@@ -80,8 +79,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
-
-    implementation(project(":school-browser"))
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

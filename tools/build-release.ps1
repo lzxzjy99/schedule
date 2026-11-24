@@ -40,32 +40,16 @@ function Verify-PackagedContent([string]$Apk) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($Apk)
     try {
-        if (@($archive.Entries | Where-Object { $_.FullName -match '(^|/)(\.signing|signing\.json)|qingke-signing-backup\.zip|\.(keystore|jks|p12|lineage)$' }).Count) {
-            throw 'Private signing files must not be packaged.'
+        if (@($archive.Entries | Where-Object { $_.FullName -match '(^|/)(\.signing|signing\.json|qingke-browser|omni\.ja)|qingke-signing-backup\.zip|bit-.*\.js$|\.(keystore|jks|p12|lineage)$|libxul|libmozglue|geckoview' }).Count) {
+            throw 'Private signing files or embedded browser engine artifacts must not be packaged.'
         }
-        foreach ($asset in @('bit-timetable-reader.js', 'bit-semester-labels.js', 'bit-portal-navigation.js', 'bit-login-form.js')) {
-            $entry = $archive.GetEntry('assets/' + $asset)
-            if (!$entry) { throw 'A required school import asset is missing.' }
+        foreach ($entry in ($archive.Entries | Where-Object { $_.FullName -match '^classes[0-9]*\.dex$' })) {
             $stream = $entry.Open()
-            try {
-                $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))
-                if ($hash -ne (Get-FileHash -LiteralPath (Join-Path $projectRoot ('school-browser/src/main/scripts/' + $asset))).Hash) {
-                    throw 'A packaged school import asset differs from the tested source.'
-                }
-            } finally { $stream.Dispose() }
-        }
-        foreach ($required in @('assets/qingke-browser/manifest.json', 'assets/qingke-browser/bridge.js',
-            'assets/qingke-browser/reader.js', 'assets/qingke-browser/portal.js', 'assets/qingke-browser/semester.js',
-            'assets/qingke-browser/login.js', 'assets/third-party/geckoview-MPL-2.0.txt',
-            'assets/third-party/geckoview-NOTICE.txt', 'lib/arm64-v8a/libxul.so', 'lib/arm64-v8a/libmozglue.so')) {
-            if (!$archive.GetEntry($required)) { throw 'A required browser engine asset or library is missing.' }
-        }
-        $manifestReader = [IO.StreamReader]::new($archive.GetEntry('assets/qingke-browser/manifest.json').Open())
-        try { $extensionManifest = $manifestReader.ReadToEnd() | ConvertFrom-Json }
-        finally { $manifestReader.Dispose() }
-        foreach ($requiredPermission in @('nativeMessaging', 'nativeMessagingFromContent', 'geckoViewAddons')) {
-            if ($requiredPermission -notin $extensionManifest.permissions) {
-                throw 'The browser extension is missing a required native messaging permission.'
+            $buffer = [IO.MemoryStream]::new()
+            try { $stream.CopyTo($buffer); $dex = [Text.Encoding]::Latin1.GetString($buffer.ToArray()) }
+            finally { $stream.Dispose(); $buffer.Dispose() }
+            if ($dex -match 'Lorg/mozilla/geckoview/|Lcom/lzx21/schoolbrowser/') {
+                throw 'An embedded browser class remains in the release APK.'
             }
         }
         foreach ($entry in ($archive.Entries | Where-Object { $_.FullName -match '^lib/(arm64-v8a|x86_64)/.*\.so$' })) {
@@ -90,7 +74,7 @@ function Verify-PackagedContent([string]$Apk) {
                 }
             } finally { $stream.Dispose(); $buffer.Dispose() }
         }
-        Write-Output 'Packaged import assets, private-file exclusion and 64-bit ELF alignment verified.'
+        Write-Output 'Browser-engine removal, private-file exclusion and ELF alignment verified.'
     } finally { $archive.Dispose() }
 }
 
