@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ringtone_title">提醒铃声</string>
+    <string name="ringtone_default">默认铃声</string>
+    <string name="ringtone_select">选择本地音频</string>
+    <string name="ringtone_importing">正在导入…</string>
+    <string name="ringtone_reset">恢复默认</string>
+    <string name="ringtone_saved">铃声已设置</string>
+    <string name="ringtone_reset_done">已恢复默认铃声</string>
+    <string name="ringtone_failed">无法读取或播放该音频，请换一个文件。原铃声已保留。</string>
+    <string name="ringtone_too_large">请选择不超过50 MB的音频。原铃声已保留。</string>
+    <string name="ringtone_reset_failed">恢复失败，请重试</string>
+    <string name="ringtone_help">支持MP3、WAV、M4A、AAC、OGG、FLAC等系统可播放的音频，最大50 MB。导入后自动保存，后续上课和日程响铃共用。音频仅保存在手机内，原文件删除不影响响铃。试听前先停止正在响的铃声，再点“立即试响”。</string>
+</resources>

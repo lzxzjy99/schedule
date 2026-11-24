@@ -1,0 +1,12 @@
+<resources>
+    <string name="sync_preparing">正在启动兼容浏览内核…</string>
+    <string name="sync_login">正在校方页面完成登录…</string>
+    <string name="sync_connecting">正在连接学校…</string>
+    <string name="sync_opening">正在打开课表…</string>
+    <string name="sync_reading">正在读取课表…</string>
+    <string name="sync_saving">正在校验并保存课表…</string>
+    <string name="sync_cancel">取消同步</string>
+    <string name="sync_cancelled">已取消同步</string>
+    <string name="sync_manual">打开校方页面处理</string>
+    <string name="sync_failed_stage">上次未完成的阶段：%1$s</string>
+</resources>

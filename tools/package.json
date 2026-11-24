@@ -1,0 +1,10 @@
+{
+  "name": "light-timetable-dom-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test semester-labels.test.cjs portal-navigation.test.cjs browser-login.test.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

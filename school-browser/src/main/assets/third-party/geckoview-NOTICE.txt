@@ -1,0 +1,11 @@
+Mozilla GeckoView 160.0.20261104181552
+Copyright Mozilla contributors. Distributed unmodified under the Mozilla Public License 2.0.
+MPL text: geckoview-MPL-2.0.txt in this directory.
+Source for the distributed Mozilla release:
+https://hg.mozilla.org/releases/mozilla-release/rev/d84e7a6936554efe26097d9d9b24a0e11330e630
+Source archive:
+https://hg.mozilla.org/releases/mozilla-release/archive/d84e7a6936554efe26097d9d9b24a0e11330e630.zip
+Published Java source archive:
+https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/160.0.20261104181552/geckoview-160.0.20261104181552-sources.jar
+The engine includes other open-source software; the upstream notices remain inside its packaged omni.ja (about:license).
+Qingke's adapter and content scripts are separate files and do not modify Mozilla source.

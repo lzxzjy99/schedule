@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">天王老子</string>
+    <string name="chat_listener_label">天王老子 · 消息收件箱</string>
+    <string name="share_schedule_label">天王老子 · 识别日程</string>
+    <string name="ringing_title">天王老子提醒</string>
+    <string name="ringing_battery_help">天王老子仍受电池优化管理。为减少锁屏漏提醒，请允许后台运行，并进行30秒锁屏试响。</string>
+</resources>

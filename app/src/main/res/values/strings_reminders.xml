@@ -1,0 +1,27 @@
+<resources>
+    <string name="quiet_channel">安排进行中的静默提醒</string>
+    <string name="quiet_reason">当前仍有课程或日程，已仅通知，不再补响。</string>
+    <string name="settings_invalid_event_reminder">日程提前时间应为0—1440分钟。</string>
+    <string name="event_reminder_enabled">日程提醒</string>
+    <string name="event_reminder_minutes">日程提前（分钟）</string>
+    <string name="event_reminder_help">默认10分钟，可设0—1440分钟；保存后生效。</string>
+    <string name="ringing_channel">课程与日程响铃</string>
+    <string name="ringing_channel_help">显示响铃内容和停止按钮；声音使用闹钟音量播放。</string>
+    <string name="ringing_title">轻课提醒</string>
+    <string name="ringing_loading">正在读取提醒…</string>
+    <string name="ringing_none">当前没有正在响铃的提醒</string>
+    <string name="ringing_stop">停止响铃</string>
+    <string name="ringing_test">试响提醒</string>
+    <string name="ringing_test_delayed">30秒后试响</string>
+    <string name="ringing_test_scheduled">已安排30秒后试响，请返回桌面并锁屏测试。</string>
+    <string name="ringing_active">正在提醒；可从下方或通知中停止响铃。</string>
+    <string name="ringing_active_home">有正在提醒的事项，点此查看或停止响铃</string>
+    <string name="ringing_sound_failed">提醒已到，声音播放失败，请点此检查</string>
+    <string name="ringing_volume_zero">闹钟音量为0，提醒将没有声音，请调高闹钟音量。</string>
+    <string name="ringing_sound_settings">调整声音与闹钟音量</string>
+    <string name="ringing_background_restricted">系统限制了后台运行，请在应用设置中允许后台活动和自启动。</string>
+    <string name="ringing_battery_help">轻课仍受电池优化管理。为减少锁屏漏提醒，请允许后台运行，并进行30秒锁屏试响。</string>
+    <string name="ringing_battery_ok">已不受系统电池优化限制；仍需在本机完成锁屏试响。</string>
+    <string name="ringing_battery_settings">电池优化设置</string>
+    <string name="ringing_app_settings">应用后台设置</string>
+</resources>

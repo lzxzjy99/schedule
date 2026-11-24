@@ -1,0 +1,33 @@
+{
+  "manifest_version": 2,
+  "name": "Qingke school reader",
+  "version": "1.5.1",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "school-reader@qingke.local"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://sso.bit.edu.cn/*",
+        "https://jxzxehall.bit.edu.cn/*",
+        "https://jxzxehallapp.bit.edu.cn/*"
+      ],
+      "all_frames": false,
+      "run_at": "document_idle",
+      "js": [
+        "reader.js",
+        "portal.js",
+        "semester.js",
+        "login.js",
+        "bridge.js"
+      ]
+    }
+  ]
+}

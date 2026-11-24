@@ -1,0 +1,100 @@
+{
+  "metrics": [
+    {
+      "layout": "board",
+      "device": "360 × 780",
+      "width": 360,
+      "height": 780,
+      "gridHeight": 542,
+      "dayWidth": 38.5625,
+      "lastBottom": 738.984375,
+      "gridBottom": 739,
+      "phoneBottom": 794,
+      "scrollWidth": 358,
+      "clientWidth": 358,
+      "emptyCount": 119
+    },
+    {
+      "layout": "board",
+      "device": "411 × 891",
+      "width": 411,
+      "height": 891,
+      "gridHeight": 653,
+      "dayWidth": 45.84375,
+      "lastBottom": 849.984375,
+      "gridBottom": 850,
+      "phoneBottom": 905,
+      "scrollWidth": 409,
+      "clientWidth": 409,
+      "emptyCount": 119
+    },
+    {
+      "layout": "board",
+      "device": "430 × 932",
+      "width": 430,
+      "height": 932,
+      "gridHeight": 694,
+      "dayWidth": 48.5625,
+      "lastBottom": 890.984375,
+      "gridBottom": 891,
+      "phoneBottom": 946,
+      "scrollWidth": 428,
+      "clientWidth": 428,
+      "emptyCount": 119
+    },
+    {
+      "layout": "now",
+      "device": "360 × 780",
+      "width": 360,
+      "height": 780,
+      "gridHeight": 494,
+      "dayWidth": 38.5625,
+      "lastBottom": 694.984375,
+      "gridBottom": 695,
+      "phoneBottom": 794,
+      "scrollWidth": 358,
+      "clientWidth": 358,
+      "emptyCount": 119
+    },
+    {
+      "layout": "now",
+      "device": "411 × 891",
+      "width": 411,
+      "height": 891,
+      "gridHeight": 605,
+      "dayWidth": 45.84375,
+      "lastBottom": 805.984375,
+      "gridBottom": 806,
+      "phoneBottom": 905,
+      "scrollWidth": 409,
+      "clientWidth": 409,
+      "emptyCount": 119
+    },
+    {
+      "layout": "now",
+      "device": "430 × 932",
+      "width": 430,
+      "height": 932,
+      "gridHeight": 646,
+      "dayWidth": 48.5625,
+      "lastBottom": 847,
+      "gridBottom": 847,
+      "phoneBottom": 946,
+      "scrollWidth": 428,
+      "clientWidth": 428,
+      "emptyCount": 119
+    }
+  ],
+  "errors": [],
+  "flows": [
+    "3-click quick event",
+    "wheel edit 21:15 + 1h20 = 22:35",
+    "discard edit",
+    "find slot",
+    "placement preview",
+    "save mock event",
+    "settings and cancel tone",
+    "course change impact",
+    "sync failure keeps board"
+  ]
+}
