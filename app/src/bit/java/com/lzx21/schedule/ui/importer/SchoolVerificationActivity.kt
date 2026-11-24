@@ -93,6 +93,7 @@ class SchoolVerificationActivity : ComponentActivity() {
         val issue = model.issue
         val progress = model.progress
         val hasSavedLogin = model.hasSavedLogin
+        val savedLoginUnavailable = model.savedLoginUnavailable
         session = remember {
             BitWebSession(onPageChanged = { browser = it; model.onPageChanged(it) },
                 onIssue = { model.issue = it },
@@ -110,7 +111,7 @@ class SchoolVerificationActivity : ComponentActivity() {
             lifecycleScope.launch {
                 try {
                     if ((application as ScheduleApplication).container.credentials.save(value)) {
-                        model.hasSavedLogin = true; loginDialog = false; session.setCredentials(value)
+                        model.hasSavedLogin = true; model.savedLoginUnavailable = false; loginDialog = false; session.setCredentials(value)
                     } else loginError = true
                 } finally { loginBusy = false }
             }
@@ -155,15 +156,22 @@ class SchoolVerificationActivity : ComponentActivity() {
                 Text("${progress.percent}% · ${stringResource(message)}", style = MaterialTheme.typography.bodyMedium)
                 LinearProgressIndicator(progress = { progress.percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 if (!saving && browser.isLoginPage) {
+                    if (savedLoginUnavailable) {
+                        Text(
+                            stringResource(R.string.browser_login_unavailable),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Row {
                         if (hasSavedLogin) TextButton(onClick = { lifecycleScope.launch {
                             val saved = (application as ScheduleApplication).container.credentials.load() as? CredentialsRead.Saved
                             session.setCredentials(saved?.credentials)
                         } }) { Text(stringResource(R.string.browser_login_use_saved)) }
                         TextButton(onClick = { loginError = false; loginDialog = true }) { Text(stringResource(R.string.browser_login_title)) }
-                        if (hasSavedLogin) TextButton(onClick = { lifecycleScope.launch {
+                        if (hasSavedLogin || savedLoginUnavailable) TextButton(onClick = { lifecycleScope.launch {
                             if ((application as ScheduleApplication).container.credentials.clear()) {
-                                model.hasSavedLogin = false; session.setCredentials(null)
+                                model.hasSavedLogin = false; model.savedLoginUnavailable = false; session.setCredentials(null)
                             }
                         } }) { Text(stringResource(R.string.browser_login_forget)) }
                     }

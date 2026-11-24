@@ -62,16 +62,19 @@ class MainActivity : ComponentActivity() {
             initializer { TimetableViewModel(container.timetables, container.events, container.settings) }
         })[TimetableViewModel::class.java]
         val editor = ViewModelProvider(this, viewModelFactory {
-            initializer { EventEditorViewModel(container.events) { date ->
-                model.showDate(date)
-                savedEventDate = date
-                Toast.makeText(this@MainActivity, "日程已保存", Toast.LENGTH_SHORT).show()
-            } }
+            initializer { EventEditorViewModel(container.events) }
         })[EventEditorViewModel::class.java]
         val deadlines = ViewModelProvider(this, viewModelFactory {
             initializer { DeadlineEditorViewModel(container.deadlines) }
         })[DeadlineEditorViewModel::class.java]
         setContent {
+            LaunchedEffect(editor) {
+                editor.savedDates.collect { date ->
+                    model.showDate(date)
+                    savedEventDate = date
+                    Toast.makeText(this@MainActivity, "日程已保存", Toast.LENGTH_SHORT).show()
+                }
+            }
             val now by rememberTimetableTime()
             val state by model.state.collectAsStateWithLifecycle()
             val editing by editor.state.collectAsStateWithLifecycle()

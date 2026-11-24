@@ -45,6 +45,7 @@ class RoomMessageRepository(private val database: TimetableDatabase, private val
 
     suspend fun draftsFor(id: String) = dao.draftsFor(id).map { it.model() }
     suspend fun pruneCaptured(cutoff: Long) = dao.pruneCaptured(cutoff)
+    suspend fun hasCaptured(): Boolean = dao.hasCaptured()
 
     private fun fingerprint(input: MessageInput) = MessageDigest.getInstance("SHA-256")
         .digest((input.date.toString() + "\n" + input.text.trim()).toByteArray())
@@ -91,8 +92,18 @@ class RoomMessageRepository(private val database: TimetableDatabase, private val
     override suspend fun confirm(id: String, event: PersonalEvent, conflicts: List<ScheduleConflict>): EventSaveResult = guarded {
         val draft = dao.draft(id) ?: return@guarded EventSaveResult.Stale
         // Receipt and event share one Room transaction. Never recreate a user-deleted event on retry.
-        if (draft.savedEventId != null) return@guarded EventSaveResult.Saved
-        if (draft.ignored || draft.revision != event.revision || event.id != "message:$id") return@guarded EventSaveResult.Stale
+        if (draft.ignored || event.id != "message:$id") return@guarded EventSaveResult.Stale
+        if (draft.savedEventId != null) {
+            val samePayload = draft.savedEventId == event.id &&
+                event.title == draft.title &&
+                event.location == draft.location &&
+                event.start.toString() == draft.start &&
+                event.durationMinutes == draft.duration &&
+                !event.repeat.active &&
+                (event.revision == draft.revision || event.revision == draft.revision - 1L)
+            return@guarded if (samePayload) EventSaveResult.Saved else EventSaveResult.Stale
+        }
+        if (draft.revision != event.revision) return@guarded EventSaveResult.Stale
         val result = events.save(event.copy(revision = 0), conflicts)
         if (result == EventSaveResult.Saved) dao.draft(draft.copy(savedEventId = event.id, title = event.title,
             location = event.location, start = event.start.toString(), duration = event.durationMinutes, issues = "", revision = draft.revision + 1))

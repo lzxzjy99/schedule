@@ -6,6 +6,7 @@ import com.lzx21.schedule.domain.model.*
 import com.lzx21.schedule.domain.repository.*
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -29,10 +30,11 @@ data class SettingsUiState(val draft: SettingsDraft? = null, val dirty: Boolean 
     val checking: Boolean = false, val status: RefreshStatus = RefreshStatus(), val message: SettingsMessage? = null,
     val validationIssue: SettingsIssue? = null)
 
-class SettingsViewModel(private val repository: SettingsRepository, private val schedule: (AppSettings) -> Boolean,
-    private val refresh: suspend () -> Unit) : ViewModel() {
+class SettingsViewModel(private val repository: SettingsRepository, private val schedule: (AppSettings) -> Boolean) : ViewModel() {
     private val mutable = MutableStateFlow(SettingsUiState())
     val state = mutable.asStateFlow()
+    private val refreshChannel = Channel<Unit>(Channel.BUFFERED)
+    val refreshRequests: Flow<Unit> = refreshChannel.receiveAsFlow()
     init {
         viewModelScope.launch {
             repository.state.catch { mutable.update { it.copy(message = SettingsMessage.READ_FAILED) } }.collect { config ->
@@ -82,11 +84,15 @@ class SettingsViewModel(private val repository: SettingsRepository, private val 
         if (state.value.checking || state.value.busy) return
         if (state.value.dirty) { mutable.update { it.copy(message = SettingsMessage.SAVE_FIRST) }; return }
         mutable.update { it.copy(checking = true, message = null) }
-        viewModelScope.launch {
-            try { refresh() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { mutable.update { it.copy(message = SettingsMessage.CHECK_FAILED) } }
-            finally { mutable.update { it.copy(checking = false) } }
+        refreshChannel.trySend(Unit)
+    }
+
+    fun finishCheck(failed: Boolean = false) {
+        mutable.update {
+            it.copy(
+                checking = false,
+                message = if (failed) SettingsMessage.CHECK_FAILED else it.message,
+            )
         }
     }
 }

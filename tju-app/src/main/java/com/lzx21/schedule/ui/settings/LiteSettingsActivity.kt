@@ -51,9 +51,12 @@ class SettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as ScheduleApplication).container
         val model = ViewModelProvider(this, viewModelFactory {
-            initializer { SettingsViewModel(container.settings, { true }, {}) }
+            initializer { SettingsViewModel(container.settings) { true } }
         })[SettingsViewModel::class.java]
         setContent {
+            androidx.compose.runtime.LaunchedEffect(model) {
+                model.refreshRequests.collect { model.finishCheck() }
+            }
             val state by model.state.collectAsStateWithLifecycle()
             val reminders by container.reminders.status.collectAsStateWithLifecycle()
             ScheduleTheme {

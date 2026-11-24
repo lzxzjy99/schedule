@@ -36,6 +36,7 @@ class SchoolVerificationViewModel(
     var expected: AppSettings? = null
         private set
     var hasSavedLogin by mutableStateOf(false)
+    var savedLoginUnavailable by mutableStateOf(false)
     var offeredLogin = false
     var ready by mutableStateOf(false)
         private set
@@ -46,7 +47,9 @@ class SchoolVerificationViewModel(
         viewModelScope.launch {
             try {
                 expected = settings.current()
-                hasSavedLogin = credentials.load() is CredentialsRead.Saved
+                val read = credentials.load()
+                hasSavedLogin = read is CredentialsRead.Saved
+                savedLoginUnavailable = read is CredentialsRead.Unavailable
                 ready = true
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { initializationFailed = true }

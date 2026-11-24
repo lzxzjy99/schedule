@@ -103,4 +103,20 @@ class SchoolVerificationViewModelTest {
         assertNull(after.issue)
         assertEquals(SyncStage.CONNECTING, after.progress.stage)
     }
+
+    @Test fun `unavailable saved login is surfaced explicitly`() = runBlocking {
+        val unavailableCredentials = object : CredentialStore {
+            override suspend fun load() = CredentialsRead.Unavailable
+            override suspend fun save(credentials: LoginCredentials) = true
+            override suspend fun clear() = true
+        }
+        val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+        val viewModel = ViewModelProvider(owner, viewModelFactory {
+            initializer { SchoolVerificationViewModel(settings, unavailableCredentials,
+                TimetableRefresher(settings, FakeTimetableRepository(), { error("unused") })) }
+        })[SchoolVerificationViewModel::class.java]
+        withTimeout(5_000) { while (!viewModel.ready) delay(10) }
+        assertFalse(viewModel.hasSavedLogin)
+        assertTrue(viewModel.savedLoginUnavailable)
+    }
 }

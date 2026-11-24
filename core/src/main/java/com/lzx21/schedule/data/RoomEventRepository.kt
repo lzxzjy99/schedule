@@ -36,8 +36,12 @@ class RoomEventRepository(private val database: TimetableDatabase) : EventReposi
                 val end = occurrences.last().end
                 val others = dao.range(series.start.epochMinute(), end.epochMinute())
                     .eventsBetween(series.start, end).filter { it.id != series.id }
-                val timetable = database.timetableDao().readSchoolTimetable(database.readSettings().semester)
-                val conflicts = occurrences.flatMap { EventRules.conflicts(it, others, timetable) }.distinctBy { it.key }
+                val timetables = database.timetableDao().readAllSchoolTimetables(database.readSettings().semester)
+                val conflicts = occurrences.flatMap { occurrence ->
+                    val personal = EventRules.conflicts(occurrence, others, null)
+                    val school = timetables.flatMap { EventRules.conflicts(occurrence, emptyList(), it) }
+                    (personal + school).sortedWith(compareBy({ it.start }, { it.key }))
+                }.distinctBy { it.key }
                 if (conflicts.isNotEmpty() && conflicts != confirmedConflicts) return@withTransaction EventSaveResult.Conflicts(conflicts)
                 dao.save(series.copy(revision = series.revision + 1).entity())
                 EventSaveResult.Saved

@@ -230,6 +230,7 @@ class TjuLiteTest {
             assertEquals(DeadlineWrite.SAVED, tasks.delete(tasks.observe().first().single()))
             assertEquals(DeadlineWrite.SAVED, tasks.save(task, draft.id, draft.revision))
             assertTrue(tasks.observe().first().isEmpty())
+            assertEquals(DeadlineWrite.STALE, tasks.save(task.copy(title = "修改后待办"), draft.id, draft.revision))
         } finally { db.close() }
     }
 

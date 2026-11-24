@@ -84,6 +84,7 @@
     <string name="browser_login_page_only">仅在网页登录</string>
     <string name="browser_login_use_saved">使用已保存的登录信息</string>
     <string name="browser_login_forget">忘记登录信息</string>
+    <string name="browser_login_unavailable">已保存的登录信息暂时无法读取，请重新填写或忘记旧凭据。</string>
     <string name="browser_captcha_title">学校要求验证码</string>
     <string name="browser_captcha_message">自动提交已暂停。请在下方学校页面完成验证码或其他验证，随后会继续读取课表。</string>
     <string name="browser_captcha_continue">前往填写</string>

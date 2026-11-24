@@ -16,8 +16,11 @@ class MessageImportViewModel(private val repository: MessageRepository, private 
     private val events: EventRepository, val settings: AiSettings) : ViewModel() {
     val inbox = repository.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MessageInbox())
     val busy = MutableStateFlow(false)
+    val opening = MutableStateFlow(false)
     val notice = MutableStateFlow<String?>(null)
     private var analysis: Job? = null
+    private var openJob: Job? = null
+    private var openToken = 0L
     private var selected: Pair<String, DraftEditMode>? = null
     val mode get() = selected?.second
     var startKnown: () -> Boolean = { true }
@@ -36,6 +39,7 @@ class MessageImportViewModel(private val repository: MessageRepository, private 
     }
     fun recognize(input: MessageInput) {
         if (busy.value) return
+        cancelOpen()
         analysis = viewModelScope.launch {
             busy.value = true; notice.value = null
             try { analyzer.run(input, settings.defaultDuration); notice.value = "识别完成。若有新日程，请在待处理里核对。" }
@@ -46,29 +50,54 @@ class MessageImportViewModel(private val repository: MessageRepository, private 
     }
     fun cancel() { analysis?.cancel(); notice.value = "已取消，消息已保留，可重新识别" }
     fun open(draft: MessageDraft, mode: DraftEditMode, editor: EventEditorViewModel) {
-        viewModelScope.launch {
+        if (busy.value) return
+        openJob?.cancel()
+        val token = ++openToken
+        openJob = viewModelScope.launch {
+            opening.value = true
             try {
                 val event = if (mode == DraftEditMode.SAVED) repository.savedEvent(draft.id) else
                     draft.event(inbox.value.batches.first { it.id == draft.batchId }.date)
+                if (token != openToken || editor.state.value?.busy == true) return@launch
                 if (event == null) { notice.value = "该日程已被删除，重复识别不会重新创建"; return@launch }
                 selected = draft.id to mode
                 editor.edit(event, mode == DraftEditMode.SAVED || draft.start != null, mode == DraftEditMode.DRAFT)
-            } catch (_: Exception) { notice.value = "无法读取草稿，请重新进入" }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (token == openToken) notice.value = "无法读取草稿，请重新进入"
+            } finally {
+                if (token == openToken) opening.value = false
+            }
         }
     }
     fun saved() { notice.value = if (mode == DraftEditMode.DRAFT) "草稿已保存" else "日程已保存，提醒沿用日程设置" }
-    fun ignore(draft: MessageDraft) { viewModelScope.launch {
-        try { repository.ignore(draft.id, draft.revision) } catch (_: Exception) { notice.value = "未能忽略，请重试" }
-    } }
-    fun dismiss(batch: MessageBatch) { viewModelScope.launch {
-        try { repository.dismissBatch(batch.id) }
-        catch (_: Exception) { notice.value = "未能忽略，请重试" }
-    } }
-    fun clear() { viewModelScope.launch {
-        analysis?.cancelAndJoin()
-        try { repository.clear(); notice.value = "识别记录已清除，已加入的日程保留" }
-        catch (_: Exception) { notice.value = "清除失败，请重试" }
-    } }
+    fun ignore(draft: MessageDraft) {
+        cancelOpen()
+        viewModelScope.launch {
+            try { repository.ignore(draft.id, draft.revision) } catch (_: Exception) { notice.value = "未能忽略，请重试" }
+        }
+    }
+    fun dismiss(batch: MessageBatch) {
+        cancelOpen()
+        viewModelScope.launch {
+            try { repository.dismissBatch(batch.id) }
+            catch (_: Exception) { notice.value = "未能忽略，请重试" }
+        }
+    }
+    fun clear() {
+        cancelOpen()
+        viewModelScope.launch {
+            analysis?.cancelAndJoin()
+            try { repository.clear(); notice.value = "识别记录已清除，已加入的日程保留" }
+            catch (_: Exception) { notice.value = "清除失败，请重试" }
+        }
+    }
+    private fun cancelOpen() {
+        openJob?.cancel()
+        openToken++
+        opening.value = false
+    }
 }
 fun aiMessage(issue: AiIssue): String = when (issue) {
     AiIssue.KEY_REQUIRED -> "请先在 AI 设置中填写 API 密钥"

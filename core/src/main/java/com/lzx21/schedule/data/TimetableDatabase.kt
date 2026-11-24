@@ -18,6 +18,9 @@ interface TimetableDao {
     @Query("SELECT * FROM import_batches WHERE sourceId = :source AND semesterId = :semester")
     suspend fun batch(source: String, semester: String): ImportBatchEntity?
 
+    @Query("SELECT * FROM import_batches WHERE sourceId = :source ORDER BY semesterId")
+    suspend fun batches(source: String): List<ImportBatchEntity>
+
     @Query("SELECT * FROM courses WHERE sourceId = :source AND semesterId = :semester ORDER BY name, id")
     suspend fun courses(source: String, semester: String): List<CourseEntity>
 

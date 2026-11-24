@@ -22,7 +22,7 @@ open class MessageImportActivity : ComponentActivity() {
             MessageImportViewModel(container.messages, container.analyzeMessages, container.events, container.aiSettings)
         } })[MessageImportViewModel::class.java]
         val editor = ViewModelProvider(this, viewModelFactory { initializer {
-            EventEditorViewModel(model.editorRepository) { model.saved() }
+            EventEditorViewModel(model.editorRepository)
         } })[EventEditorViewModel::class.java]
         model.startKnown = { editor.state.value?.startConfirmed == true }
         setContent { ScheduleTheme { Content(model, editor, container.settings) } }

@@ -32,6 +32,7 @@ fun MessageImportScreen(model: MessageImportViewModel, editor: EventEditorViewMo
     var aiSettings by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     val validDate = runCatching { LocalDate.parse(date) }.getOrNull()
+    LaunchedEffect(editor, model) { editor.savedDates.collect { model.saved() } }
     Scaffold(modifier = Modifier.imePadding(), topBar = {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = onBack) { Text("返回") }
@@ -137,27 +138,49 @@ fun AiSettingsDialog(settings: AiSettings, onSaved: () -> Unit = {}, onDismiss: 
     var key by remember { mutableStateOf(TextFieldValue()) }
     var duration by remember { mutableStateOf(settings.defaultDuration.toString()) }
     var configured by remember { mutableStateOf(false) }
+    var unavailable by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { configured = settings.configured() }
+    LaunchedEffect(Unit) {
+        val state = settings.keyState()
+        configured = state == com.lzx21.schedule.platform.ai.AiKeyState.SAVED
+        unavailable = state == com.lzx21.schedule.platform.ai.AiKeyState.UNAVAILABLE
+    }
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text("AI 设置") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("DeepSeek · deepseek-flash", style = MaterialTheme.typography.titleSmall)
-            Text(if (configured) "API 密钥已加密保存。留空保留，输入可替换。" else "请填写你自己的 DeepSeek API 密钥，仅在本机加密保存。", style = MaterialTheme.typography.bodySmall)
+            Text(
+                when {
+                    unavailable -> "已保存的 API 密钥暂时无法读取（系统密钥已失效或文件损坏），请重新填写或删除后重置。"
+                    configured -> "API 密钥已加密保存。留空保留，输入可替换。"
+                    else -> "请填写你自己的 DeepSeek API 密钥，仅在本机加密保存。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (unavailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
             OutlinedTextField(key, { if (it.text.length <= 512) key = it }, label = { Text("API 密钥") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), enabled = !busy)
             OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("未注明时长时的预设（分钟）") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, enabled = !busy)
             Text("支持 1–1439 分钟。使用预设时长的草稿需手动确认。", style = MaterialTheme.typography.bodySmall)
-            if (configured) TextButton(onClick = { busy = true; scope.launch {
-                if (settings.clearKey()) { configured = false; key = TextFieldValue() } else error = "清除失败"
+            if (configured || unavailable) TextButton(onClick = { busy = true; scope.launch {
+                if (settings.clearKey()) { configured = false; unavailable = false; key = TextFieldValue(); error = null } else error = "清除失败"
                 busy = false
             } }, enabled = !busy) { Text("删除已保存密钥") }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-    }, confirmButton = { TextButton(onClick = { busy = true; scope.launch {
-        val saved = settings.save(key.text.trim().takeIf { it.isNotEmpty() }, duration.toIntOrNull() ?: 0)
-        busy = false
-        if (saved) { key = TextFieldValue(); onSaved(); onDismiss() } else error = "保存失败，请检查密钥和时长"
-    } }, enabled = !busy) { Text("保存") } }, dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") } })
+    }, confirmButton = { TextButton(onClick = {
+        val nextKey = key.text.trim().takeIf { it.isNotEmpty() }
+        if (unavailable && nextKey == null) {
+            error = "密钥已失效，请重新输入新密钥或先删除"
+            return@TextButton
+        }
+        busy = true
+        scope.launch {
+            val saved = settings.save(nextKey, duration.toIntOrNull() ?: 0)
+            busy = false
+            if (saved) { key = TextFieldValue(); unavailable = false; configured = true; onSaved(); onDismiss() }
+            else error = "保存失败，请检查密钥和时长"
+        }
+    }, enabled = !busy) { Text("保存") } }, dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") } })
 }

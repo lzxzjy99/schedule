@@ -7,6 +7,8 @@ import com.lzx21.schedule.platform.security.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+enum class AiKeyState { EMPTY, SAVED, UNAVAILABLE }
+
 class AiSettings(context: Context) {
     private val secret = EncryptedLocalSecret(context, "message-ai-v1.enc", "message-ai-v1",
         CredentialCipher("com.lzx21.schedule.message-ai.v1".toByteArray(Charsets.UTF_8)))
@@ -17,7 +19,12 @@ class AiSettings(context: Context) {
         SecretRead.Empty -> throw AiException(AiIssue.KEY_REQUIRED)
         SecretRead.Unavailable -> throw AiException(AiIssue.KEY_UNAVAILABLE)
     }
-    suspend fun configured(): Boolean = secret.load() is SecretRead.Saved
+    suspend fun keyState(): AiKeyState = when (secret.load()) {
+        is SecretRead.Saved -> AiKeyState.SAVED
+        SecretRead.Empty -> AiKeyState.EMPTY
+        SecretRead.Unavailable -> AiKeyState.UNAVAILABLE
+    }
+    suspend fun configured(): Boolean = keyState() == AiKeyState.SAVED
     suspend fun save(key: String?, duration: Int): Boolean = withContext(Dispatchers.IO) {
         if (duration !in 1..1439) return@withContext false
         if (key != null && (key.isBlank() || key.length > 512 || key.any { it.isWhitespace() || it.isISOControl() })) return@withContext false

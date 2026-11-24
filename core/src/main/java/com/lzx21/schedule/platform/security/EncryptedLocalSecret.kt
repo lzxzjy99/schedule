@@ -66,7 +66,7 @@ class EncryptedLocalSecret(context: Context, filename: String, private val alias
             if (value.toByteArray(Charsets.UTF_8).size > 16000) return@withLock false
             runCatching {
                 val plaintext = value.toByteArray(Charsets.UTF_8)
-                val encrypted = try { cipher.encrypt(plaintext, existingKey() ?: createKey()) }
+                val encrypted = try { encryptWithRecovery(plaintext) }
                     finally { plaintext.fill(0) }
                 val bytes = JSONObject().put("version", 1)
                     .put("iv", Base64.encodeToString(encrypted.iv, Base64.NO_WRAP))
@@ -88,11 +88,25 @@ class EncryptedLocalSecret(context: Context, filename: String, private val alias
         mutex.withLock {
             runCatching {
                 file.delete()
-                val keys = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-                if (keys.containsAlias(alias)) keys.deleteEntry(alias)
+                runCatching { deleteKey() }
                 check(!file.baseFile.exists())
             }.isSuccess
         }
+    }
+
+    private fun encryptWithRecovery(plaintext: ByteArray) =
+        runCatching { existingKey() }.getOrNull()?.let { existing ->
+            try {
+                cipher.encrypt(plaintext, existing)
+            } catch (_: java.security.GeneralSecurityException) {
+                runCatching { deleteKey() }
+                cipher.encrypt(plaintext, createKey())
+            }
+        } ?: cipher.encrypt(plaintext, createKey())
+
+    private fun deleteKey() {
+        val keys = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        if (keys.containsAlias(alias)) keys.deleteEntry(alias)
     }
 
     private fun existingKey(): SecretKey? = KeyStore.getInstance(KEYSTORE).run {

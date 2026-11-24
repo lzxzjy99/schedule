@@ -47,9 +47,18 @@ class RoomDeadlineRepository(private val database: TimetableDatabase) {
                 val messages = database.messageDao()
                 val draft = draftId?.let { messages.draft(it) ?: return@withTransaction DeadlineWrite.STALE }
                 if (draft != null) {
-                    if (draft.savedEventId == task.id) return@withTransaction DeadlineWrite.SAVED
-                    if (task.id != "deadline:${draft.id}" || draft.savedEventId != null || draft.ignored ||
-                        draft.revision != draftRevision || draft.kind != SuggestionKind.DEADLINE.name) return@withTransaction DeadlineWrite.STALE
+                    if (task.id != "deadline:${draft.id}" || draft.ignored || draft.kind != SuggestionKind.DEADLINE.name) {
+                        return@withTransaction DeadlineWrite.STALE
+                    }
+                    if (draft.savedEventId != null) {
+                        val samePayload = draft.savedEventId == task.id &&
+                            task.title == draft.title &&
+                            task.due == deadlineAt(draft.deadlineDate, draft.deadlineMinute) &&
+                            !task.done &&
+                            (draftRevision == draft.revision || draftRevision == draft.revision - 1L)
+                        return@withTransaction if (samePayload) DeadlineWrite.SAVED else DeadlineWrite.STALE
+                    }
+                    if (draft.revision != draftRevision) return@withTransaction DeadlineWrite.STALE
                 }
                 val previous = dao.find(task.id)
                 if ((previous?.revision ?: 0) != task.revision) return@withTransaction DeadlineWrite.STALE

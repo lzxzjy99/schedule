@@ -18,6 +18,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 enum class EventEditorError { START_REQUIRED, TITLE_REQUIRED, DURATION_INVALID, REPEAT_INVALID, INVALID, STALE, SAVE_FAILED, DELETE_FAILED }
@@ -32,7 +33,9 @@ data class EventEditorState(
     val openedOccurrence: LocalDateTime? = null,
 )
 
-class EventEditorViewModel(private val repository: EventRepository, private val onSaved: (LocalDate) -> Unit = {}) : ViewModel() {
+class EventEditorViewModel(private val repository: EventRepository) : ViewModel() {
+    private val savedDatesChannel = kotlinx.coroutines.channels.Channel<LocalDate>(kotlinx.coroutines.channels.Channel.BUFFERED)
+    val savedDates: kotlinx.coroutines.flow.Flow<LocalDate> = savedDatesChannel.receiveAsFlow()
     private val mutableState = MutableStateFlow<EventEditorState?>(null)
     val state = mutableState.asStateFlow()
 
@@ -99,7 +102,7 @@ class EventEditorViewModel(private val repository: EventRepository, private val 
                     val shown = current.openedOccurrence?.takeIf { occurrence ->
                         event.repeat.active && event.occurrences().any { it.start.toLocalDate() == occurrence.toLocalDate() }
                     } ?: event.start
-                    onSaved(shown.toLocalDate())
+                    savedDatesChannel.trySend(shown.toLocalDate())
                     null
                 }
                 is EventSaveResult.Conflicts -> current.copy(conflicts = result.items)

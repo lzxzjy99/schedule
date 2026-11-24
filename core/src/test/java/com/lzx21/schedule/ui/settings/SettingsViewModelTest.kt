@@ -7,6 +7,7 @@ import com.lzx21.schedule.domain.model.SettingsIssue
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.junit.After
 import org.junit.Assert.*
@@ -19,12 +20,20 @@ class SettingsViewModelTest {
     private val repository = FakeSettingsRepository()
     private var scheduled = 0
     private var checked = 0
+    private var failCheck = false
+    private lateinit var refreshJob: kotlinx.coroutines.Job
     private lateinit var model: SettingsViewModel
     @Before fun setup() {
         Dispatchers.setMain(StandardTestDispatcher())
-        model = SettingsViewModel(repository, { scheduled++; true }, { checked++ }).also { store.put("settings", it) }
+        model = SettingsViewModel(repository) { scheduled++; true }.also { store.put("settings", it) }
+        refreshJob = kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+            model.refreshRequests.collect {
+                checked++
+                model.finishCheck(failCheck)
+            }
+        }
     }
-    @After fun cleanup() { store.clear(); Dispatchers.resetMain() }
+    @After fun cleanup() { refreshJob.cancel(); store.clear(); Dispatchers.resetMain() }
     @Test fun `saving presets and interval persists and schedules only valid settings`() = runTest {
         runCurrent()
         model.change { it.copy(presets = "写作业\n开会\n实验", interval = "120") }
@@ -107,5 +116,14 @@ class SettingsViewModelTest {
         assertEquals(1, scheduled)
         model.reload(); runCurrent()
         assertEquals("45", model.state.value.draft!!.reminderMinutes)
+    }
+
+    @Test fun `refresh failure finishes checking and surfaces check failed message`() = runTest {
+        runCurrent()
+        failCheck = true
+        model.checkNow(); runCurrent()
+        assertEquals(1, checked)
+        assertFalse(model.state.value.checking)
+        assertEquals(SettingsMessage.CHECK_FAILED, model.state.value.message)
     }
 }

@@ -11,6 +11,7 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.junit.After
 import org.junit.Assert.*
@@ -147,7 +148,10 @@ class EventEditorViewModelTest {
 
     @Test fun `navigation follows saved date only after a successful write and failed move retains draft`() = runTest {
         val dates = mutableListOf<LocalDate>()
-        val dated = EventEditorViewModel(repository, dates::add).also { models.put("dated", it) }
+        val dated = EventEditorViewModel(repository).also { models.put("dated", it) }
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            dated.savedDates.collect { dates += it }
+        }
         dated.create(date, SchoolEnvironment.calendar.slots[15]); dated.title("自习")
         dated.start(date.plusWeeks(1).atTime(7, 20))
         repository.saveResult = EventSaveResult.Failed
@@ -161,6 +165,7 @@ class EventEditorViewModelTest {
         repository.saveGate!!.complete(Unit); runCurrent()
         assertEquals(listOf(date.plusWeeks(1)), dates)
         assertNull(dated.state.value)
+        collector.cancel()
     }
 
     @Test fun `unknown start blocks event confirmation but permits saving an incomplete draft`() = runTest {

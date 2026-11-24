@@ -63,7 +63,7 @@ class MessageImportScreenTest {
             val model=MessageImportViewModel(repo,AnalyzeMessages(repo,object:MessageExtractor {
                 override suspend fun extract(input:MessageInput):List<EventSuggestion> = throw AiException(AiIssue.KEY_REQUIRED)
             }),events,AiSettings(activity.get())).also { models.put("import",it) }
-            val editor=EventEditorViewModel(model.editorRepository) { model.saved() }.also { models.put("editor",it) }
+            val editor=EventEditorViewModel(model.editorRepository).also { models.put("editor",it) }
             model.startKnown={editor.state.value?.startConfirmed==true}
             activity.get().setContent { ScheduleTheme { MessageImportScreen(model,editor,FakeSettingsRepository(),{}) } }
         }

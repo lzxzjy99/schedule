@@ -114,4 +114,10 @@ class RoomMessageRepositoryTest {
         try { analyzer.run(input,45); fail() } catch(e:AiException) { assertEquals(AiIssue.RESPONSE,e.issue) }
         assertEquals(AiIssue.RESPONSE,repo.observe().first().batches.single().error)
     }
+    @Test fun `confirming an already confirmed draft with modified fields returns stale`()=runBlocking {
+        val initial=ready(); val event=initial.event(date)
+        assertEquals(EventSaveResult.Saved,repo.confirm(initial.id,event,emptyList()))
+        assertEquals(EventSaveResult.Stale,repo.confirm(initial.id,event.copy(title="篡改后的新标题"),emptyList()))
+        assertEquals(suggestion.title,repo.savedEvent(initial.id)!!.title)
+    }
 }

@@ -53,9 +53,22 @@ class SettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as ScheduleApplication).container
         val model = ViewModelProvider(this, viewModelFactory {
-            initializer { SettingsViewModel(container.settings, container.scheduler::reconcile, { syncSchool() }) }
+            initializer { SettingsViewModel(container.settings, container.scheduler::reconcile) }
         })[SettingsViewModel::class.java]
         setContent {
+            androidx.compose.runtime.LaunchedEffect(model) {
+                model.refreshRequests.collect {
+                    try {
+                        syncSchool()
+                        model.finishCheck()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        model.finishCheck()
+                        throw cancelled
+                    } catch (_: Exception) {
+                        model.finishCheck(failed = true)
+                    }
+                }
+            }
             val state by model.state.collectAsStateWithLifecycle()
             val reminders by container.reminders.status.collectAsStateWithLifecycle()
             val sync by container.refresher.progress.collectAsStateWithLifecycle()

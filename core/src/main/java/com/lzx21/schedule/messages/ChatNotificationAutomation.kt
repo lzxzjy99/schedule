@@ -48,7 +48,9 @@ class ChatNotificationAutomation(
         scope.launch { for (signal in wakeup) drainSafely() }
         scope.launch {
             settings.state.collect {
-                scheduleRecovery(it.permission && it.sources.isNotEmpty())
+                val captureEnabled = it.permission && it.sources.isNotEmpty()
+                val keepRecovery = captureEnabled || runCatching { repository.hasCaptured() }.getOrDefault(false)
+                scheduleRecovery(keepRecovery)
                 wakeup.trySend(Unit)
             }
         }
@@ -80,9 +82,12 @@ class ChatNotificationAutomation(
         try {
             drainLock.withLock {
                 repository.pruneCaptured(Instant.now().minus(RETENTION_DAYS, ChronoUnit.DAYS).toEpochMilli())
-                if (!settings.state.value.cloud || !online() || System.currentTimeMillis() < pauseUntil ||
+                val state = settings.state.value
+                val captureEnabled = state.permission && state.sources.isNotEmpty()
+                scheduleRecovery(captureEnabled || repository.hasCaptured())
+                if (!state.cloud || !online() || System.currentTimeMillis() < pauseUntil ||
                     !ai.configured()) return@withLock
-                for (waiting in repository.queued(settings.state.value.sources.keys)) {
+                for (waiting in repository.queued(state.sources.keys)) {
                     if (!settings.canSend(waiting.source, waiting.createdAt)) continue
                     val batch = try {
                         analyzer.runQueued({ repository.beginQueued(waiting.id) }) {

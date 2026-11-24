@@ -33,4 +33,5 @@ data class MessageDraftEntity(@PrimaryKey val id: String, val batchId: String, v
     @Query("UPDATE message_batches SET phase = 'DISMISSED', error = NULL WHERE id = :id AND phase IN ('QUEUED', 'PROCESSING', 'FAILED')")
     suspend fun dismiss(id: String)
     @Query("DELETE FROM message_batches WHERE source != 'PASTE' AND createdAt < :cutoff") suspend fun pruneCaptured(cutoff: Long)
+    @Query("SELECT EXISTS(SELECT 1 FROM message_batches WHERE source != 'PASTE')") suspend fun hasCaptured(): Boolean
 }

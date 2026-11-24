@@ -13,6 +13,7 @@ import java.time.LocalTime
 import java.util.UUID
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 sealed interface DeadlineRead {
@@ -34,6 +35,8 @@ class DeadlineEditorViewModel(private val repository: RoomDeadlineRepository) : 
     val editor = editing.asStateFlow()
     private val feedback = MutableStateFlow<String?>(null)
     val notice = feedback.asStateFlow()
+    private var openJob: Job? = null
+    private var openToken = 0L
     val tasks = repository.observe().map<List<DeadlineTask>, DeadlineRead> { DeadlineRead.Ready(it) }
         .catch { emit(DeadlineRead.Failed) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeadlineRead.Loading)
@@ -41,24 +44,43 @@ class DeadlineEditorViewModel(private val repository: RoomDeadlineRepository) : 
     fun create(date: LocalDate) = edit(DeadlineTask(UUID.randomUUID().toString(), "", DeadlineAt(date)))
 
     fun edit(task: DeadlineTask) {
-        if (editing.value?.busy != true) editing.value = DeadlineEdit(task)
+        if (editing.value?.busy != true) {
+            openJob?.cancel()
+            openToken++
+            editing.value = DeadlineEdit(task)
+        }
     }
 
     fun open(draft: MessageDraft, fallback: LocalDate) {
+        if (editing.value?.busy == true) return
+        openJob?.cancel()
+        val token = ++openToken
         val saved = draft.savedEventId
         if (saved != null) {
-            viewModelScope.launch {
-                try { repository.find(saved)?.let(::edit) ?: run { feedback.value = "这条待办已删除" } }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { feedback.value = "暂时无法读取待办" }
+            openJob = viewModelScope.launch {
+                try {
+                    val found = repository.find(saved)
+                    if (token != openToken || editing.value?.busy == true) return@launch
+                    found?.let { editing.value = DeadlineEdit(it) } ?: run { feedback.value = "这条待办已删除" }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (token == openToken) feedback.value = "暂时无法读取待办"
+                }
             }
-        } else if (editing.value?.busy != true) {
+        } else {
             val task = DeadlineTask("deadline:${draft.id}", draft.title, draft.deadline ?: DeadlineAt(fallback))
             editing.value = DeadlineEdit(task, dateChosen = draft.deadline != null, message = draft)
         }
     }
 
-    fun dismiss() { if (editing.value?.busy != true) editing.value = null }
+    fun dismiss() {
+        if (editing.value?.busy != true) {
+            openJob?.cancel()
+            openToken++
+            editing.value = null
+        }
+    }
     fun consumeNotice() { feedback.value = null }
     fun title(value: String) = change { it.copy(task = it.task.copy(title = value.take(EventRules.MAX_TITLE))) }
     fun date(value: LocalDate) = change { it.copy(task = it.task.copy(due = it.task.due.copy(date = value)), dateChosen = true) }

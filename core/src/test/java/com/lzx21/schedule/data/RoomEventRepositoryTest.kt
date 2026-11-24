@@ -114,4 +114,24 @@ class RoomEventRepositoryTest {
         assertEquals(moved.copy(revision = 2), events(monday.plusWeeks(1), monday.plusWeeks(2)).first { it.id == saved.id })
         assertEquals(EventSaveResult.Stale, repository.save(saved))
     }
+
+    @Test fun `repeating event checks course conflicts across all saved semesters`() = runBlocking {
+        val dao = database.timetableDao()
+        val source = com.lzx21.schedule.domain.time.SchoolEnvironment.calendar.SOURCE_ID
+        val springId = "${com.lzx21.schedule.domain.time.SchoolEnvironment.calendar.schoolId}-2027-spring"
+        val springMonday = monday.toLocalDate().plusWeeks(2)
+        dao.saveBatch(ImportBatchEntity(source, springId, "2026—2027 学年第二学期", springMonday.toString(), 1L, "[]", "[]"))
+        dao.insertCourses(listOf(CourseEntity("spring-course", source, springId, "CS102", "离散数学", "01")))
+        dao.insertMeetings(listOf(MeetingEntity("spring-meeting", "spring-course", "教师乙", 1, 3, 3, "1", "教室B")))
+
+        val repeating = event.copy(
+            id = "cross-semester-repeat",
+            start = monday.plusHours(9).plusMinutes(55),
+            durationMinutes = 45,
+            repeat = com.lzx21.schedule.domain.model.EventRepeat(com.lzx21.schedule.domain.model.RepeatFrequency.WEEKLY, 3),
+        )
+        val result = repository.save(repeating) as EventSaveResult.Conflicts
+        assertEquals(monday.plusWeeks(2).plusHours(9).plusMinutes(55), result.items.single().start)
+        assertEquals("离散数学", result.items.single().title)
+    }
 }

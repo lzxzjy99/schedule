@@ -62,6 +62,7 @@ internal fun TjuMessageInboxScreen(
     val drafts = inbox.pendingDrafts
     val batches = inbox.batches.associateBy { it.id }
     val waiting = inbox.batches.filter { it.phase.pending }
+    LaunchedEffect(editor, model) { editor.savedDates.collect { model.saved() } }
 
     Scaffold(modifier = Modifier.imePadding(), topBar = {
         Column {
