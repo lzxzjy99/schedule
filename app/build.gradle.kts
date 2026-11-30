@@ -16,8 +16,8 @@ android {
         minSdk = 26
         targetSdk = 36
         ndk { abiFilters += if (emulatorBuild.get()) "x86_64" else "arm64-v8a" }
-        versionCode = 27
-        versionName = "1.8.0"
+        versionCode = 28
+        versionName = "1.8.1"
     }
 
     buildTypes {

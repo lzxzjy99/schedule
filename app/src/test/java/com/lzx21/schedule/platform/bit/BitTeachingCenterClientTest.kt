@@ -22,6 +22,8 @@ class BitTeachingCenterClientTest {
         </body></html>
     """.trimIndent()
 
+    private val calendarJson = """{"data":[{"XQ":7,"RQ":"2026-09-13"},{"XQ":1,"RQ":"2026-09-07"}]}"""
+
     private val scheduleJson = """
         {
           "code": "0",
@@ -70,6 +72,13 @@ class BitTeachingCenterClientTest {
                 }
                 uri.host == "jxzxehall.bit.edu.cn" && uri.rawPath == "/auth-protocol-core/callback" ->
                     BitHttpResponse(200, uri, "text/html", null, "ok".toByteArray())
+                uri.host == "jxzxehallapp.bit.edu.cn" && uri.rawPath.endsWith(BitEndpoints.TIMETABLE_FIRST_DAY) -> {
+                    assertEquals("POST", method)
+                    val query = org.json.JSONObject(form?.get("requestParamStr") ?: error("Missing term query"))
+                    assertEquals("2026-2027-1", query.getString("XNXQDM"))
+                    assertEquals("1", query.getString("ZC"))
+                    BitHttpResponse(200, uri, "application/json", null, calendarJson.toByteArray())
+                }
                 uri.host == "jxzxehallapp.bit.edu.cn" && uri.rawPath.endsWith("cxxszhxqkb.do") ->
                     BitHttpResponse(200, uri, "application/json", null, scheduleJson.toByteArray())
                 uri.host == "jxzxehallapp.bit.edu.cn" ->
@@ -81,6 +90,11 @@ class BitTeachingCenterClientTest {
         val result = client.loginAndFetch("student1", "secret", AppSettings(), BitRoute.AUTO, allowInteractiveChallenge = false)
         val success = result as BitSyncStep.Success
         assertFalse(success.usedWebVpn)
+        assertEquals(java.time.LocalDate.of(2026, 9, 7), success.plan.semester.weekOneMonday)
+        assertEquals(AppSettings().semester, success.plan.calendarBeforeSync)
+        val occurrence = com.lzx21.schedule.domain.time.BitAcademicCalendar.occurrences(
+            com.lzx21.schedule.domain.model.SavedTimetable(success.plan.semester, success.plan.courses, success.plan.meetings, 1), 1)
+        assertEquals(java.time.LocalDate.of(2026, 9, 8), occurrence.single().start.toLocalDate())
         assertEquals(listOf("2026-2027-1"), success.semesterLabels)
         assertEquals("程序设计", success.plan.courses.single().name)
 
@@ -115,6 +129,13 @@ class BitTeachingCenterClientTest {
                 }
                 uri.host == "jxzxehall.bit.edu.cn" && uri.rawPath == "/auth-protocol-core/callback" ->
                     BitHttpResponse(200, uri, "text/html", null, "ok".toByteArray())
+                uri.host == "jxzxehallapp.bit.edu.cn" && uri.rawPath.endsWith(BitEndpoints.TIMETABLE_FIRST_DAY) -> {
+                    assertEquals("POST", method)
+                    val query = org.json.JSONObject(form?.get("requestParamStr") ?: error("Missing term query"))
+                    assertEquals("2026-2027-1", query.getString("XNXQDM"))
+                    assertEquals("1", query.getString("ZC"))
+                    BitHttpResponse(200, uri, "application/json", null, calendarJson.toByteArray())
+                }
                 uri.host == "jxzxehallapp.bit.edu.cn" && uri.rawPath.endsWith("cxxszhxqkb.do") ->
                     BitHttpResponse(200, uri, "application/json", null, scheduleJson.toByteArray())
                 uri.host == "jxzxehallapp.bit.edu.cn" ->
@@ -167,6 +188,8 @@ class BitTeachingCenterClientTest {
                     BitHttpResponse(302, uri, "text/html",
                         "https://sso.bit.edu.cn/cas/login?service=https%3A%2F%2Fjxzxehall.bit.edu.cn%2Fauth-protocol-core%2Fcallback",
                         ByteArray(0))
+                uri.host == "webvpn.bit.edu.cn" && uri.rawPath.endsWith(BitEndpoints.TIMETABLE_FIRST_DAY) ->
+                    BitHttpResponse(200, uri, "application/json", null, calendarJson.toByteArray())
                 uri.host == "webvpn.bit.edu.cn" && uri.rawPath.endsWith("cxxszhxqkb.do") ->
                     BitHttpResponse(200, uri, "application/json", null, scheduleJson.toByteArray())
                 uri.host == "webvpn.bit.edu.cn" ->

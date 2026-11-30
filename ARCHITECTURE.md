@@ -12,11 +12,11 @@
 
 本地规则用原文复核日期、起止时间、标题和地点。仅明确的单项候选可以自动加入，并通过原日程仓库的事务及课程／日程冲突检查。消息收件箱、课表空白块和今日／本周列表共用编辑器与提醒。天大版不包含浏览器内核或额外后台库。
 
-状态：手机交付与源码为1.5.1兼容版（versionCode24），Android16模拟器真实读取保存及已有会话后台再次同步已通过，GeckoView独立浏览模块、后台原表单登录与阶段百分比；schema5和正式签名保持。
+当前北理工版使用 1.8.x 原生 HTTP 同步和 Room schema 8。下文 GeckoView 相关章节为 1.5–1.7 的历史记录。当前维护入口见本文末尾。
 
 ## 技术与依赖方向
 
-共享领域、Room 数据、提醒、AI、消息收件箱与 Compose UI 位于 `core` Android 库；`app` 与 `tju-app` 各自依赖 `core`，分别提供学校校历、应用容器和入口。仅 BIT 的 `app` 依赖 Java 引擎适配模块 `school-browser`；应用使用，Kotlin / Compose / Material 3、ViewModel / StateFlow、Room 2.8.3、KSP 2.3.6。Gradle 9.3.1、AGP 9.1.0、内置 Kotlin 和 Compose 编译器 2.2.10，minSdk 26，目标API36、编译API37.2，JBR 25 构建，字节码目标 17。
+共享领域、Room 数据、提醒、AI、消息收件箱与 Compose UI 位于 `core` Android 库；`app` 与 `tju-app` 各自依赖 `core`，分别提供学校校历、应用容器和入口。两校应用使用 Kotlin / Compose / Material 3、ViewModel / StateFlow、Room 2.8.3、KSP 2.3.6。Gradle 9.3.1、AGP 9.1.0、内置 Kotlin 和 Compose 编译器 2.2.10，minSdk 26，目标API36、编译API37.2，JBR 25 构建，字节码目标 17。
 
 UI 和平台适配使用领域规则，data 实现领域仓库接口；领域逻辑不依赖 Android、网页、文件或数据库。两个应用的 ScheduleApplication 通过 SchoolEnvironment 显式配置各自校历（单元测试由 ServiceLoader 提供配置），AppContainer 实现 CoreContainer，手动组装唯一 Room 数据库和仓库；共享组件通过 CoreAppHost 访问容器和导航目标，ViewModel 使用构造参数注入，测试替换仓库和 Clock。
 
@@ -271,3 +271,10 @@ app通过精确sourceSet复用tju-app/src/main/java/com/lzx21/schedule/messages�
 北理工主进程初始化通知协调器；Gecko子进程继续提前返回。新增受系统绑定权限保护的通知监听与识别Job、受限的text/plain分享入口，默认不授予系统权限或开启任何来源/云端选项。来源时间戳、每日30条上限、7天保留、手动重试与明确事项自动加入均沿用已有实现；结构化候选仍经过现有事件事务与冲突检查。
 
 schema6→8新增来源、重复及截止字段，专门验证已发布北理工schema6的事件与人工改过草稿保留；不迁移学校登录文件或跨包读取数据。完整使用及边界见docs/features/BIT-MESSAGE-INBOX.md。
+
+
+## 北理工直连校历与消息处理（1.8.1）
+
+北理工的 `BitTeachingCenterClient` 在同一次登录会话中，先用 `XNXQDM` 和 `ZC=1` 查询 `cxzkbrq.do`。读取星期一的 `RQ`，再以该日为起点解释 `cxxszhxqkb.do` 返回的 `SKZC` 位图。方案参考列出该请求的 [BIT-Login](https://github.com/BIT101-dev/bit-login)。校历缺失或无效时保留已有课程。校准前后的学期信息随导入计划传递，保存时核对计划对应的活动学期与旧导入修订号。课表和活动学期起点在同一个 Room 事务中写入，个人日程按实际日期保存，数据库仍为 schema 8。
+
+共享模块 `:core` 中的 `NotificationMessageReader` 优先读取有独立时间戳的消息，再尝试逐行正文与单双行通知正文。本地筛选使用归一化文字，入箱及 AI 依据沿用消息原文。`TjuMessageInboxScreen` 通过原文、来源日期及草稿保存状态判断一批粘贴识别是否完成。清除剪贴板时核对提交时的时间戳与文本。

@@ -38,10 +38,18 @@ class RoomTimetableRepository(private val database: TimetableDatabase,
         if ((plan.unresolved.isNotEmpty() || plan.conflicts.isNotEmpty()) && !reviewedWarnings) return ImportSaveResult.REVIEW_REQUIRED
         return try {
             database.withTransaction {
-                val semester = database.readSettings().semester
-                if (plan.semester != semester) return@withTransaction ImportSaveResult.STALE
+                val settings = database.readSettings()
+                val semester = plan.semester
+                val original = plan.calendarBeforeSync ?: semester
+                if (settings.semester != original) return@withTransaction ImportSaveResult.STALE
+                val corrected = settings.copy(weekOneMonday = semester.weekOneMonday)
+                if (!corrected.isValid() || corrected.semester != semester) return@withTransaction ImportSaveResult.INVALID
                 val previous = dao.batch(source, semester.id)
                 if (previous?.revision != expectedRevision) return@withTransaction ImportSaveResult.STALE
+                if (semester != original) {
+                    database.settingsDao().save(corrected.entity(settings.revision + 1))
+                    database.settingsDao().clearRefresh()
+                }
                 // Scope deletion to the approved school source and semester. FK cascade is atomic.
                 dao.deleteCourses(source, semester.id)
                 dao.insertCourses(plan.courses.map { CourseEntity(it.id, source, semester.id, it.code, it.name, it.classNumber) })

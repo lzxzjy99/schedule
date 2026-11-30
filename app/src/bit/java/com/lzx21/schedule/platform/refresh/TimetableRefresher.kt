@@ -52,6 +52,7 @@ class TimetableRefresher(
             }
             settings.recordRefresh(config, RefreshOutcome.RUNNING, clock.millis())
             mutableProgress.value = SyncProgress().advance(SyncStage.PREPARING)
+            var statusConfig = config
             try {
                 val outcome = when (val result = captured ?: fetch { mutableProgress.value = mutableProgress.value.advance(it) }) {
                     SchoolFetch.LoginRequired -> RefreshOutcome.LOGIN_REQUIRED
@@ -77,6 +78,10 @@ class TimetableRefresher(
                                 RefreshOutcome.REVIEW_REQUIRED
                             } else when (timetables.replaceSchoolImport(plan, read.value?.revision, false)) {
                                 ImportSaveResult.SAVED -> {
+                                    if (plan.calendarBeforeSync != null) {
+                                        statusConfig = config.copy(weekOneMonday = plan.semester.weekOneMonday,
+                                            revision = config.revision + 1)
+                                    }
                                     mutableReview.value = null
                                     RefreshOutcome.UPDATED
                                 }
@@ -92,7 +97,7 @@ class TimetableRefresher(
                 mutableProgress.value = mutableProgress.value.copy(failedAt = mutableProgress.value.stage.takeIf {
                     outcome == RefreshOutcome.FAILED || outcome == RefreshOutcome.LOGIN_REQUIRED
                 })
-                if (!settings.recordRefresh(config, outcome, clock.millis())) null
+                if (!settings.recordRefresh(statusConfig, outcome, clock.millis())) null
                 else {
                     if (outcome in setOf(RefreshOutcome.UPDATED, RefreshOutcome.UNCHANGED))
                         mutableProgress.value = mutableProgress.value.copy(percent = 100)

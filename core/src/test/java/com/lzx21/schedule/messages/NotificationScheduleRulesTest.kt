@@ -23,6 +23,14 @@ class NotificationScheduleRulesTest {
         assertNotNull(rules.candidate("作业请于周五前提交"))
     }
 
+    @Test fun commonChatDatesAndDeadlineWithoutTimeReachReview() {
+        listOf("11／27 １５：３０ 去图书馆", "明晚在图书馆自习", "请提交实验报告", "周五补课").forEach {
+            assertEquals(it, rules.candidate(it))
+        }
+        assertNull(rules.candidate("今天下午真的好冷"))
+        assertNull(rules.candidate("明天 １９：００ 会议，动态口令 123456"))
+    }
+
     @Test fun autoAddVerifiesDateTimeAndDurationAgainstOneClearAnnouncement() {
         assertTrue(canAdd(announcement))
         assertTrue(canAdd("2026年11月20日 19:00至20:00 在图书馆开组会"))

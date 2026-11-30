@@ -1,6 +1,7 @@
 package com.lzx21.schedule.messages
 
 import android.app.DatePickerDialog
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,6 +57,10 @@ internal fun TjuMessageInboxScreen(
     val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
     var dateText by rememberSaveable { mutableStateOf(today.toString()) }
     val date = LocalDate.parse(dateText)
+    val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    var pasteSubmitted by rememberSaveable { mutableStateOf(false) }
+    var pasteTimestamp by rememberSaveable { mutableStateOf<Long?>(null) }
     var preferences by rememberSaveable { mutableStateOf(false) }
     var aiSettings by rememberSaveable { mutableStateOf(false) }
     var clear by rememberSaveable { mutableStateOf(false) }
@@ -63,6 +69,20 @@ internal fun TjuMessageInboxScreen(
     val batches = inbox.batches.associateBy { it.id }
     val waiting = inbox.batches.filter { it.phase.pending }
     LaunchedEffect(editor, model) { editor.savedDates.collect { model.saved() } }
+    val submittedBatch = if (pasteSubmitted) inbox.batches.firstOrNull {
+        it.phase == AnalysisPhase.READY && it.date == date && it.text == text.trim()
+    } else null
+    val pasteFinished = submittedBatch?.let { pasteBatchFinished(inbox.drafts, it.id) } == true
+    LaunchedEffect(pasteFinished, windowFocused, blocked) {
+        if (pasteFinished && windowFocused && !blocked) {
+            pasteTimestamp?.let { clipboard?.clearUsedText(it, text) }
+            text = ""
+            dateText = today.toString()
+            pasteSubmitted = false
+            pasteTimestamp = null
+            if (page == InboxPage.PENDING) page = InboxPage.PASTE
+        }
+    }
 
     Scaffold(modifier = Modifier.imePadding(), topBar = {
         Column {
@@ -107,8 +127,11 @@ internal fun TjuMessageInboxScreen(
                     }
                 }
                 InboxPage.PASTE -> item {
-                    PasteMessage(text, { text = it }, date, { dateText = it.toString() }, today, !blocked,
+                    PasteMessage(text, { text = it; pasteSubmitted = false }, date,
+                        { dateText = it.toString(); pasteSubmitted = false }, today, !blocked,
                         onRecognize = {
+                            pasteTimestamp = clipboard?.primaryClipDescription?.timestamp
+                            pasteSubmitted = true
                             model.recognize(MessageInput(text, date))
                             page = InboxPage.PENDING
                         })
@@ -176,10 +199,20 @@ private fun InboxEmpty(state: ChatCaptureState, onSetup: () -> Unit, onPaste: ()
 private fun PasteMessage(text: String, onText: (String) -> Unit, date: LocalDate, onDate: (LocalDate) -> Unit,
     today: LocalDate, enabled: Boolean, onRecognize: () -> Unit) {
     val context = LocalContext.current
+    var pasteHint by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(text, { if (it.length <= MessageInput.MAX_CHARS) onText(it) }, modifier = Modifier.fillMaxWidth(),
             label = { Text("消息内容") }, placeholder = { Text("例如：明天 19:00–20:00 在图书馆开组会") },
             minLines = 5, maxLines = 9, enabled = enabled)
+        TextButton(onClick = {
+            val copied = context.getSystemService(ClipboardManager::class.java)?.primaryClip?.singlePlainText()
+            pasteHint = when {
+                copied.isNullOrBlank() -> "剪贴板里没有可粘贴的文本"
+                copied.length > MessageInput.MAX_CHARS -> "剪贴板文本超过 ${MessageInput.MAX_CHARS} 字，请分段粘贴"
+                else -> { onText(copied); null }
+            }
+        }, enabled = enabled && text.isBlank()) { Text("从剪贴板粘贴") }
+        pasteHint?.takeIf { text.isBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         OutlinedButton(onClick = {
             DatePickerDialog(context, { _, year, month, day -> onDate(LocalDate.of(year, month + 1, day)) },
                 date.year, date.monthValue - 1, date.dayOfMonth).show()

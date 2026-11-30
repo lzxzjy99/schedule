@@ -11,6 +11,7 @@ import com.lzx21.schedule.domain.login.CredentialStore
 import com.lzx21.schedule.domain.login.CredentialsRead
 import com.lzx21.schedule.domain.login.LoginCredentials
 import com.lzx21.schedule.domain.model.RefreshOutcome
+import com.lzx21.schedule.platform.bit.BitEndpoints
 import com.lzx21.schedule.platform.bit.BitHttpResponse
 import com.lzx21.schedule.platform.bit.BitHttpTransport
 import com.lzx21.schedule.platform.bit.BitRoute
@@ -96,6 +97,8 @@ class SchoolVerificationViewModelTest {
             override suspend fun postForm(url: URI, fields: Map<String, String>, headers: Map<String, String>, followRedirects: Boolean): BitHttpResponse = when {
                 url.host == "sso.bit.edu.cn" && url.rawPath == "/cas/login" ->
                     BitHttpResponse(302, url, "text/html", "https://jxzxehall.bit.edu.cn/auth-protocol-core/callback?ticket=ST-ok", ByteArray(0))
+                url.host == "jxzxehallapp.bit.edu.cn" && url.rawPath.endsWith(BitEndpoints.TIMETABLE_FIRST_DAY) ->
+                    BitHttpResponse(200, url, "application/json", null, """{"data":[{"XQ":1,"RQ":"2026-09-21"}]}""".toByteArray())
                 url.host == "jxzxehallapp.bit.edu.cn" && url.rawPath.endsWith("cxxszhxqkb.do") ->
                     BitHttpResponse(200, url, "application/json", null, scheduleJson.toByteArray())
                 else -> BitHttpResponse(404, url, "text/plain", null, ByteArray(0))

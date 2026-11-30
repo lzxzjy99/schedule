@@ -46,6 +46,10 @@ fun ImportPlanPreview(state: BitImportUiState, onReviewWarnings: (Boolean) -> Un
             } else {
                 item {
                     Text(stringResource(R.string.course_preview_count, plan.courses.size, plan.meetings.size), style = MaterialTheme.typography.titleMedium)
+                    plan.calendarBeforeSync?.let {
+                        Text("教务系统第 1 周周一为 ${plan.semester.weekOneMonday}，保存后将校准周次。",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     if (!plan.isValidForSave()) Text(stringResource(R.string.course_preview_nothing), color = MaterialTheme.colorScheme.error)
                     if (!state.storageReady) Text(stringResource(R.string.course_preview_storage_wait), color = MaterialTheme.colorScheme.error)
                     if (state.semesterMismatch) Text(stringResource(R.string.course_preview_semester_mismatch), color = MaterialTheme.colorScheme.error)

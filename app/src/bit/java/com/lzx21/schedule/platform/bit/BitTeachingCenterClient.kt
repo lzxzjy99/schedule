@@ -6,6 +6,8 @@ import com.lzx21.schedule.platform.refresh.SyncStage
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
+import java.time.LocalDate
+import java.time.DayOfWeek
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
@@ -310,6 +312,7 @@ internal class BitTeachingCenterClient(
         val base = BitWebVpnUrl.route(BitEndpoints.JXZX_APP_ORIGIN, webVpn).trimEnd('/')
         prepareWdkbby(base)
         val expectedTerm = "${settings.academicYear}-${settings.academicYear + 1}-${settings.term}"
+        val firstMonday = fetchFirstMonday(base, expectedTerm, settings.academicYear)
         val coursesResp = transport.postForm(
             URI(base + BitEndpoints.TIMETABLE_COURSES),
             fields = mapOf("XNXQDM" to expectedTerm),
@@ -317,7 +320,28 @@ internal class BitTeachingCenterClient(
             followRedirects = false,
         )
         validateTeachingCenterJsonResponse(coursesResp)
-        return BitJsonCourseParser.parse(coursesResp.text(), settings.semester, expectedTerm)
+        val previous = settings.semester
+        val official = previous.copy(weekOneMonday = firstMonday)
+        val parsed = BitJsonCourseParser.parse(coursesResp.text(), official, expectedTerm)
+        return if (official == previous) parsed else parsed.copy(plan = parsed.plan.copy(calendarBeforeSync = previous))
+    }
+
+    private suspend fun fetchFirstMonday(base: String, term: String, academicYear: Int): LocalDate {
+        val query = JSONObject().put("XNXQDM", term).put("ZC", "1")
+        val response = transport.postForm(URI(base + BitEndpoints.TIMETABLE_FIRST_DAY),
+            fields = mapOf("requestParamStr" to query.toString()), headers = BitHttpClient.AJAX_HEADERS,
+            followRedirects = false)
+        validateTeachingCenterJsonResponse(response)
+        val dates = JSONObject(response.text()).optJSONArray("data")
+        val monday = dates?.let { array ->
+            (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                .filter { it.optString("XQ") == "1" }.singleOrNull()
+        }
+        val date = monday?.optString("RQ")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (date == null || date.dayOfWeek != DayOfWeek.MONDAY || date.year !in academicYear..(academicYear + 1)) {
+            throw BitSyncException(BitAuthFailure.PROTOCOL, "教务系统未返回有效的第1周周一日期")
+        }
+        return date
     }
 
     private suspend fun prepareWdkbby(base: String) {

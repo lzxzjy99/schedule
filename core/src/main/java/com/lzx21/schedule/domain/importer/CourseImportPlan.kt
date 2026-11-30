@@ -14,6 +14,8 @@ data class CourseImportPlan(
     val unresolved: List<UnparsedCourseText>,
     val snapshot: TimetableSnapshot,
     val semester: Semester = SchoolEnvironment.calendar.semester,
+    // Set only when the school's verified calendar changes the active term's starting date.
+    val calendarBeforeSync: Semester? = null,
 ) {
     val conflicts: List<Pair<MeetingRule, MeetingRule>> by lazy {
         meetings.flatMapIndexed { index, first ->

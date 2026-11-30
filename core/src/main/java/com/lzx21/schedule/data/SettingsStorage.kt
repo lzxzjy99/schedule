@@ -42,6 +42,11 @@ private fun SettingsEntity.settings(): AppSettings {
         refreshMinutes, revision, remindersEnabled, reminderMinutes, eventRemindersEnabled, eventReminderMinutes).also { check(it.isValid()) }
 }
 
+internal fun AppSettings.entity(newRevision: Long) = SettingsEntity(academicYear = academicYear, term = term,
+    weekOneMonday = weekOneMonday.toString(), eventPresets = JSONArray(eventPresets).toString(),
+    refreshMinutes = refreshMinutes, revision = newRevision, remindersEnabled = remindersEnabled,
+    reminderMinutes = reminderMinutes, eventRemindersEnabled = eventRemindersEnabled, eventReminderMinutes = eventReminderMinutes)
+
 class RoomSettingsRepository(private val database: TimetableDatabase) : SettingsRepository {
     private val dao = database.settingsDao()
     override val state: Flow<AppSettings> = dao.observe().map { it?.settings() ?: AppSettings() }
@@ -56,11 +61,7 @@ class RoomSettingsRepository(private val database: TimetableDatabase) : Settings
                 val previous = database.readSettings()
                 if (previous.revision != settings.revision) return@withTransaction SettingsSaveResult.STALE
                 if (previous.semester != settings.semester) dao.clearRefresh()
-                dao.save(SettingsEntity(academicYear = settings.academicYear, term = settings.term,
-                    weekOneMonday = settings.weekOneMonday.toString(), eventPresets = JSONArray(settings.eventPresets).toString(),
-                    refreshMinutes = settings.refreshMinutes, revision = settings.revision + 1,
-                    remindersEnabled = settings.remindersEnabled, reminderMinutes = settings.reminderMinutes,
-                    eventRemindersEnabled = settings.eventRemindersEnabled, eventReminderMinutes = settings.eventReminderMinutes))
+                dao.save(settings.entity(previous.revision + 1))
                 SettingsSaveResult.SAVED
             }
         } catch (cancelled: CancellationException) { throw cancelled }

@@ -41,6 +41,24 @@ class RoomTimetableRepositoryTest {
 
     private suspend fun saved(): SavedTimetable? = (repository.state.first { it is TimetableRead.Ready } as TimetableRead.Ready).value
 
+    @Test fun `verified school week correction is atomic and leaves personal dates intact`() = runBlocking {
+        val settings = RoomSettingsRepository(database)
+        val original = settings.current()
+        val old = coursePlan(courseText())
+        assertEquals(ImportSaveResult.SAVED, repository.replaceSchoolImport(old, null, false))
+        val personal = com.lzx21.schedule.domain.model.PersonalEvent("personal", "自习", "",
+            java.time.LocalDateTime.of(2026, 11, 26, 20, 30), 30)
+        assertEquals(com.lzx21.schedule.domain.repository.EventSaveResult.Saved, RoomEventRepository(database).save(personal))
+        val official = original.semester.copy(weekOneMonday = original.weekOneMonday.minusWeeks(2))
+        val correction = old.copy(semester = official, calendarBeforeSync = original.semester)
+        assertEquals(ImportSaveResult.SAVED, repository.replaceSchoolImport(correction, 1, false))
+        assertEquals(official, settings.current().semester)
+        assertEquals(official, saved()!!.semester)
+        assertEquals(old.meetings, saved()!!.meetings)
+        assertEquals(personal.start, database.personalEventDao().find(personal.id)?.event()?.start)
+        assertEquals(ImportSaveResult.STALE, repository.replaceSchoolImport(correction, 2, false))
+    }
+
     @Test fun `initial state is empty and saved courses round trip`() = runBlocking {
         assertNull(saved())
         val plan = coursePlan(courseText())
