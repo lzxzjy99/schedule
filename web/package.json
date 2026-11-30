@@ -1,0 +1,14 @@
+{
+  "name": "qingke-bit-web",
+  "version": "1.8.1",
+  "private": true,
+  "type": "module",
+  "description": "轻课 · 北京理工大学移动端网页版（含零依赖 BIT 统一身份认证/教务同步服务与离线 PWA）",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
